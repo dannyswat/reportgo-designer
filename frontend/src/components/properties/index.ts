@@ -1,0 +1,5 @@
+export { default as PositionSizeProperties } from './PositionSizeProperties.vue'
+export { default as TextProperties } from './TextProperties.vue'
+export { default as ImageProperties } from './ImageProperties.vue'
+export { default as RectangleProperties } from './RectangleProperties.vue'
+export { default as TableProperties } from './TableProperties.vue'

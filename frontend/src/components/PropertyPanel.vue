@@ -1,15 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-
-interface TemplateElement {
-  id: string
-  type: string
-  x: number
-  y: number
-  width: number
-  height: number
-  properties: Record<string, any>
-}
+import type { TemplateElement } from '../types'
+import {
+  PositionSizeProperties,
+  TextProperties,
+  ImageProperties,
+  RectangleProperties,
+  TableProperties
+} from './properties'
 
 const props = defineProps<{
   element: TemplateElement | null
@@ -59,83 +57,19 @@ const elementLabel = computed(() => {
       </div>
       
       <!-- Position & Size -->
-      <div class="section">
-        <h4>Position & Size</h4>
-        <div class="property-grid">
-          <label>X</label>
-          <input type="number" :value="element.x" @input="updatePosition('x', Number(($event.target as HTMLInputElement).value))">
-          <label>Y</label>
-          <input type="number" :value="element.y" @input="updatePosition('y', Number(($event.target as HTMLInputElement).value))">
-          <label>Width</label>
-          <input type="number" :value="element.width" @input="updatePosition('width', Number(($event.target as HTMLInputElement).value))">
-          <label>Height</label>
-          <input type="number" :value="element.height" @input="updatePosition('height', Number(($event.target as HTMLInputElement).value))">
-        </div>
-      </div>
+      <PositionSizeProperties :element="element" @update="updatePosition" />
       
       <!-- Text Properties -->
-      <template v-if="element.type === 'text'">
-        <div class="section">
-          <h4>Text</h4>
-          <div class="property-row">
-            <label>Content</label>
-            <textarea :value="element.properties.content" @input="updateProperty('content', ($event.target as HTMLTextAreaElement).value)"></textarea>
-          </div>
-          <div class="property-row">
-            <label>Style</label>
-            <input type="text" :value="element.properties.style" @input="updateProperty('style', ($event.target as HTMLInputElement).value)" placeholder="Style name">
-          </div>
-          <div class="property-row">
-            <label>Font Size</label>
-            <input type="number" :value="element.properties.fontSize" @input="updateProperty('fontSize', Number(($event.target as HTMLInputElement).value))">
-          </div>
-          <div class="property-row">
-            <label>Align</label>
-            <select :value="element.properties.align" @change="updateProperty('align', ($event.target as HTMLSelectElement).value)">
-              <option value="L">Left</option>
-              <option value="C">Center</option>
-              <option value="R">Right</option>
-            </select>
-          </div>
-        </div>
-      </template>
+      <TextProperties v-if="element.type === 'text'" :element="element" @update="updateProperty" />
       
       <!-- Image Properties -->
-      <template v-if="element.type === 'image'">
-        <div class="section">
-          <h4>Image</h4>
-          <div class="property-row">
-            <label>Path</label>
-            <input type="text" :value="element.properties.path" @input="updateProperty('path', ($event.target as HTMLInputElement).value)" placeholder="Image path">
-          </div>
-        </div>
-      </template>
+      <ImageProperties v-if="element.type === 'image'" :element="element" @update="updateProperty" />
       
       <!-- Rectangle Properties -->
-      <template v-if="element.type === 'rectangle'">
-        <div class="section">
-          <h4>Appearance</h4>
-          <div class="property-row">
-            <label>Fill Color</label>
-            <input type="color" :value="element.properties.fillColor" @input="updateProperty('fillColor', ($event.target as HTMLInputElement).value)">
-          </div>
-          <div class="property-row">
-            <label>Border Color</label>
-            <input type="color" :value="element.properties.borderColor" @input="updateProperty('borderColor', ($event.target as HTMLInputElement).value)">
-          </div>
-        </div>
-      </template>
+      <RectangleProperties v-if="element.type === 'rectangle'" :element="element" @update="updateProperty" />
       
       <!-- Table Properties -->
-      <template v-if="element.type === 'table'">
-        <div class="section">
-          <h4>Data</h4>
-          <div class="property-row">
-            <label>Data Source</label>
-            <input type="text" :value="element.properties.dataSource" @input="updateProperty('dataSource', ($event.target as HTMLInputElement).value)" placeholder="{{.DataField}}">
-          </div>
-        </div>
-      </template>
+      <TableProperties v-if="element.type === 'table'" :element="element" @update="updateProperty" />
       
     </template>
     <template v-else>
@@ -180,69 +114,6 @@ const elementLabel = computed(() => {
 
 .delete-btn:hover {
   background: #fee;
-}
-
-.section {
-  padding: 12px;
-  border-bottom: 1px solid #eee;
-}
-
-.section h4 {
-  font-size: 11px;
-  text-transform: uppercase;
-  color: #666;
-  margin-bottom: 10px;
-  letter-spacing: 0.5px;
-}
-
-.property-grid {
-  display: grid;
-  grid-template-columns: 50px 1fr;
-  gap: 8px;
-  align-items: center;
-}
-
-.property-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 10px;
-}
-
-.property-row:last-child {
-  margin-bottom: 0;
-}
-
-label {
-  font-size: 12px;
-  color: #666;
-}
-
-input, select, textarea {
-  padding: 6px 8px;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  font-size: 13px;
-}
-
-input:focus, select:focus, textarea:focus {
-  outline: none;
-  border-color: #0066cc;
-}
-
-input[type="number"] {
-  width: 100%;
-}
-
-input[type="color"] {
-  padding: 2px;
-  height: 32px;
-  cursor: pointer;
-}
-
-textarea {
-  min-height: 60px;
-  resize: vertical;
 }
 
 .no-selection {
