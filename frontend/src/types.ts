@@ -1,6 +1,6 @@
 export interface TemplateElement {
   id: string
-  type: 'text' | 'image' | 'table' | 'list' | 'keyValueList' | 'rectangle' | 'line'
+  type: string
   x: number
   y: number
   width: number

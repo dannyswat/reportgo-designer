@@ -9,10 +9,11 @@
       "program": "${workspaceFolder}",
       "cwd": "${workspaceFolder}",
       "env": {
-        "CGO_ENABLED": "1"
+        "CGO_ENABLED": "1",
+        "CGO_LDFLAGS": "-framework UniformTypeIdentifiers"
       },
-      "buildFlags": "-tags dev",
-      "preLaunchTask": "wails:dev:frontend"
+      "buildFlags": "-tags desktop,production",
+      "preLaunchTask": "wails:build:frontend"
     },
     {
       "name": "Attach to Wails",
