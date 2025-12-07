@@ -65,14 +65,14 @@ const handleUpdateFilename = (filename: string) => {
   currentFilename.value = filename
 }
 
-const handleAddElement = (type: string) => {
+const handleAddElement = (type: string, x?: number, y?: number) => {
   if (!template.value) return
   
   const newElement: TemplateElement = {
     id: `elem_${Date.now()}`,
     type,
-    x: 50,
-    y: 50,
+    x: x !== undefined ? x : 50,
+    y: y !== undefined ? y : 50,
     width: type === 'line' ? 100 : 80,
     height: type === 'line' ? 1 : 30,
     properties: getDefaultProperties(type)
@@ -148,6 +148,7 @@ const handleDeleteElement = () => {
         :selectedElement="selectedElement"
         @select-element="handleSelectElement"
         @update-element="handleUpdateElement"
+        @add-element="handleAddElement"
       />
       <PropertyPanel 
         :element="selectedElement"

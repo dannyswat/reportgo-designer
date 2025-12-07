@@ -19,15 +19,43 @@ const props = defineProps<{
 const emit = defineEmits<{
   'select-element': [element: TemplateElement | null]
   'update-element': [updates: Partial<TemplateElement>]
+  'add-element': [type: string, x: number, y: number]
 }>()
 
 const canvasRef = ref<HTMLElement | null>(null)
 const isDragging = ref(false)
+const isResizing = ref(false)
 const dragOffset = ref({ x: 0, y: 0 })
+const resizeStartSize = ref({ width: 0, height: 0 })
+const resizeStartPos = ref({ x: 0, y: 0 })
+const showGrid = ref(true)
+const snapToGrid = ref(true)
+const gridSize = ref(10) // 10px grid
+const zoom = ref(100) // 100% zoom
 
 // A4 dimensions in mm, scaled for display
-const pageWidth = 210 * 2.5  // ~525px
-const pageHeight = 297 * 2.5 // ~742px
+const basePageWidth = 210 * 2.5  // ~525px
+const basePageHeight = 297 * 2.5 // ~742px
+
+const pageWidth = computed(() => basePageWidth * (zoom.value / 100))
+const pageHeight = computed(() => basePageHeight * (zoom.value / 100))
+
+const snapValue = (value: number): number => {
+  if (!snapToGrid.value) return value
+  return Math.round(value / gridSize.value) * gridSize.value
+}
+
+const zoomIn = () => {
+  zoom.value = Math.min(200, zoom.value + 10)
+}
+
+const zoomOut = () => {
+  zoom.value = Math.max(50, zoom.value - 10)
+}
+
+const resetZoom = () => {
+  zoom.value = 100
+}
 
 const elements = computed(() => {
   return props.template?.sections?.[0]?.elements || []
@@ -45,14 +73,21 @@ const handleElementClick = (event: MouseEvent, element: TemplateElement) => {
 }
 
 const handleMouseDown = (event: MouseEvent, element: TemplateElement) => {
+  // Don't start drag if clicking on resize handle
+  if ((event.target as HTMLElement).classList.contains('handle')) {
+    return
+  }
+  
   event.preventDefault()
+  event.stopPropagation()
   isDragging.value = true
   emit('select-element', element)
   
-  const rect = (event.target as HTMLElement).getBoundingClientRect()
+  const canvasRect = canvasRef.value!.getBoundingClientRect()
+  const scale = zoom.value / 100
   dragOffset.value = {
-    x: event.clientX - rect.left,
-    y: event.clientY - rect.top
+    x: (event.clientX - canvasRect.left) / scale - element.x,
+    y: (event.clientY - canvasRect.top) / scale - element.y
   }
   
   document.addEventListener('mousemove', handleMouseMove)
@@ -60,22 +95,64 @@ const handleMouseDown = (event: MouseEvent, element: TemplateElement) => {
 }
 
 const handleMouseMove = (event: MouseEvent) => {
-  if (!isDragging.value || !props.selectedElement || !canvasRef.value) return
+  if (!props.selectedElement || !canvasRef.value) return
   
   const canvasRect = canvasRef.value.getBoundingClientRect()
-  const x = event.clientX - canvasRect.left - dragOffset.value.x
-  const y = event.clientY - canvasRect.top - dragOffset.value.y
+  const scale = zoom.value / 100
   
-  emit('update-element', {
-    x: Math.max(0, Math.min(x, pageWidth - props.selectedElement.width)),
-    y: Math.max(0, Math.min(y, pageHeight - props.selectedElement.height))
-  })
+  if (isDragging.value) {
+    const x = (event.clientX - canvasRect.left) / scale - dragOffset.value.x
+    const y = (event.clientY - canvasRect.top) / scale - dragOffset.value.y
+    
+    const snappedX = snapValue(x)
+    const snappedY = snapValue(y)
+    
+    emit('update-element', {
+      x: Math.max(0, Math.min(snappedX, basePageWidth - props.selectedElement.width)),
+      y: Math.max(0, Math.min(snappedY, basePageHeight - props.selectedElement.height))
+    })
+  } else if (isResizing.value) {
+    const deltaX = (event.clientX - resizeStartPos.value.x) / scale
+    const deltaY = (event.clientY - resizeStartPos.value.y) / scale
+    
+    const newWidth = Math.max(20, resizeStartSize.value.width + deltaX)
+    const newHeight = Math.max(10, resizeStartSize.value.height + deltaY)
+    
+    const snappedWidth = snapValue(newWidth)
+    const snappedHeight = snapValue(newHeight)
+    
+    emit('update-element', {
+      width: Math.min(snappedWidth, basePageWidth - props.selectedElement.x),
+      height: Math.min(snappedHeight, basePageHeight - props.selectedElement.y)
+    })
+  }
 }
 
 const handleMouseUp = () => {
   isDragging.value = false
+  isResizing.value = false
   document.removeEventListener('mousemove', handleMouseMove)
   document.removeEventListener('mouseup', handleMouseUp)
+}
+
+const handleResizeStart = (event: MouseEvent) => {
+  event.preventDefault()
+  event.stopPropagation()
+  
+  if (!props.selectedElement) return
+  
+  isResizing.value = true
+  resizeStartSize.value = {
+    width: props.selectedElement.width,
+    height: props.selectedElement.height
+  }
+  resizeStartPos.value = {
+    x: event.clientX,
+    y: event.clientY
+  }
+  
+  document.addEventListener('mousemove', handleMouseMove)
+  document.addEventListener('mouseup', handleMouseUp)
 }
 
 const handleDrop = (event: DragEvent) => {
@@ -83,9 +160,10 @@ const handleDrop = (event: DragEvent) => {
   const type = event.dataTransfer?.getData('elementType')
   if (type && canvasRef.value) {
     const rect = canvasRef.value.getBoundingClientRect()
-    const x = event.clientX - rect.left
-    const y = event.clientY - rect.top
-    // The parent will handle adding the element
+    const scale = zoom.value / 100
+    const x = snapValue((event.clientX - rect.left) / scale)
+    const y = snapValue((event.clientY - rect.top) / scale)
+    emit('add-element', type, x, y)
   }
 }
 
@@ -94,11 +172,13 @@ const handleDragOver = (event: DragEvent) => {
 }
 
 const getElementStyle = (element: TemplateElement) => {
+  const scale = zoom.value / 100
   return {
-    left: `${element.x}px`,
-    top: `${element.y}px`,
-    width: `${element.width}px`,
-    height: element.type === 'line' ? '2px' : `${element.height}px`
+    left: `${element.x * scale}px`,
+    top: `${element.y * scale}px`,
+    width: `${element.width * scale}px`,
+    height: element.type === 'line' ? '2px' : `${element.height * scale}px`,
+    fontSize: `${12 * scale}px`
   }
 }
 
@@ -122,11 +202,33 @@ const getElementContent = (element: TemplateElement): string => {
 
 <template>
   <div class="canvas-container">
+    <div class="canvas-controls">
+      <label>
+        <input type="checkbox" v-model="showGrid"> Show Grid
+      </label>
+      <label>
+        <input type="checkbox" v-model="snapToGrid"> Snap to Grid
+      </label>
+      <label>
+        Grid Size: <input type="number" v-model.number="gridSize" min="5" max="50" step="5"> px
+      </label>
+      <div class="zoom-controls">
+        <button @click="zoomOut" title="Zoom Out">−</button>
+        <span class="zoom-level">{{ zoom }}%</span>
+        <button @click="zoomIn" title="Zoom In">+</button>
+        <button @click="resetZoom" title="Reset Zoom">Reset</button>
+      </div>
+    </div>
     <div class="canvas-scroll">
       <div 
         ref="canvasRef"
         class="canvas"
-        :style="{ width: `${pageWidth}px`, height: `${pageHeight}px` }"
+        :class="{ 'show-grid': showGrid }"
+        :style="{ 
+          width: `${pageWidth}px`, 
+          height: `${pageHeight}px`,
+          backgroundSize: showGrid ? `${gridSize * zoom / 100}px ${gridSize * zoom / 100}px` : 'auto'
+        }"
         @click="handleCanvasClick"
         @drop="handleDrop"
         @dragover="handleDragOver"
@@ -163,8 +265,8 @@ const getElementContent = (element: TemplateElement): string => {
           </template>
           
           <!-- Resize handles -->
-          <div v-if="selectedElement?.id === element.id" class="resize-handles">
-            <div class="handle handle-se"></div>
+          <div v-if="selectedElement?.id === element.id && element.type !== 'line'" class="resize-handles">
+            <div class="handle handle-se" @mousedown="handleResizeStart"></div>
           </div>
         </div>
       </div>
@@ -178,14 +280,71 @@ const getElementContent = (element: TemplateElement): string => {
   background: #e0e0e0;
   overflow: auto;
   display: flex;
-  justify-content: center;
-  padding: 20px;
+  flex-direction: column;
+}
+
+.canvas-controls {
+  display: flex;
+  gap: 16px;
+  padding: 8px 16px;
+  background: #f5f5f5;
+  border-bottom: 1px solid #ddd;
+  font-size: 13px;
+  align-items: center;
+}
+
+.canvas-controls label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.canvas-controls input[type="checkbox"] {
+  cursor: pointer;
+}
+
+.canvas-controls input[type="number"] {
+  width: 60px;
+  padding: 2px 6px;
+  border: 1px solid #ddd;
+  border-radius: 3px;
+}
+
+.zoom-controls {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.zoom-controls button {
+  padding: 4px 10px;
+  border: 1px solid #ddd;
+  background: white;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.zoom-controls button:hover {
+  background: #f0f0f0;
+}
+
+.zoom-level {
+  min-width: 50px;
+  text-align: center;
+  font-weight: 500;
 }
 
 .canvas-scroll {
+  flex: 1;
+  overflow: auto;
   display: flex;
   justify-content: center;
   align-items: flex-start;
+  padding: 20px;
 }
 
 .canvas {
@@ -193,6 +352,13 @@ const getElementContent = (element: TemplateElement): string => {
   box-shadow: 0 2px 10px rgba(0,0,0,0.15);
   position: relative;
   cursor: default;
+}
+
+.canvas.show-grid {
+  background-image: 
+    linear-gradient(to right, #f0f0f0 1px, transparent 1px),
+    linear-gradient(to bottom, #f0f0f0 1px, transparent 1px);
+  background-color: white;
 }
 
 .margins {
