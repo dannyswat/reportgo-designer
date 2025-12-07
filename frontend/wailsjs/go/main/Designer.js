@@ -14,6 +14,10 @@ export function GetAvailableFonts() {
   return window['go']['main']['Designer']['GetAvailableFonts']();
 }
 
+export function GetCurrentFile() {
+  return window['go']['main']['Designer']['GetCurrentFile']();
+}
+
 export function GetElementTypes() {
   return window['go']['main']['Designer']['GetElementTypes']();
 }
@@ -22,10 +26,22 @@ export function NewTemplate() {
   return window['go']['main']['Designer']['NewTemplate']();
 }
 
+export function OpenFileDialog() {
+  return window['go']['main']['Designer']['OpenFileDialog']();
+}
+
 export function OpenTemplate(arg1) {
   return window['go']['main']['Designer']['OpenTemplate'](arg1);
 }
 
+export function SaveFileDialog(arg1) {
+  return window['go']['main']['Designer']['SaveFileDialog'](arg1);
+}
+
 export function SaveTemplate(arg1, arg2) {
   return window['go']['main']['Designer']['SaveTemplate'](arg1, arg2);
+}
+
+export function Startup(arg1) {
+  return window['go']['main']['Designer']['Startup'](arg1);
 }

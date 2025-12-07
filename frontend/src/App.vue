@@ -41,6 +41,7 @@ interface TemplateData {
 const template = ref<TemplateData | null>(null)
 const selectedElement = ref<TemplateElement | null>(null)
 const elementTypes = ref<ElementType[]>([])
+const currentFilename = ref('')
 
 onMounted(async () => {
   template.value = await NewTemplate()
@@ -52,6 +53,16 @@ onMounted(async () => {
 const handleNewTemplate = async () => {
   template.value = await NewTemplate()
   selectedElement.value = null
+  currentFilename.value = ''
+}
+
+const handleOpenTemplate = (openedTemplate: TemplateData) => {
+  template.value = openedTemplate
+  selectedElement.value = null
+}
+
+const handleUpdateFilename = (filename: string) => {
+  currentFilename.value = filename
 }
 
 const handleAddElement = (type: string) => {
@@ -79,10 +90,14 @@ const getDefaultProperties = (type: string): Record<string, any> => {
       return { path: '', alt: '' }
     case 'table':
       return { dataSource: '', columns: [] }
+    case 'list':
+      return { items: '', bullet: '•', indent: 10, style: '', spacingAfter: 0 }
+    case 'keyValueList':
+      return { dataSource: '', keyField: 'key', valueField: 'value', separator: ':', keyWidth: 40, style: '', spacingAfter: 0 }
     case 'rectangle':
       return { fillColor: '#ffffff', borderColor: '#000000' }
     case 'line':
-      return { color: '#000000', width: 1 }
+      return { color: '#000000', thickness: 1, lineStyle: 'solid', opacity: 100 }
     default:
       return {}
   }
@@ -120,6 +135,8 @@ const handleDeleteElement = () => {
     <Toolbar 
       :template="template"
       @new="handleNewTemplate"
+      @open="handleOpenTemplate"
+      @update-filename="handleUpdateFilename"
     />
     <div class="main-content">
       <ElementToolbox 

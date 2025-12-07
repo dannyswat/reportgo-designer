@@ -1,20 +1,29 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // Designer handles report template design operations
 type Designer struct {
+	ctx         context.Context
 	currentFile string
 }
 
 // NewDesigner creates a new Designer instance
 func NewDesigner() *Designer {
 	return &Designer{}
+}
+
+// Startup is called when the app starts
+func (d *Designer) Startup(ctx context.Context) {
+	d.ctx = ctx
 }
 
 // TemplateElement represents a single element in the template
@@ -37,12 +46,12 @@ type TemplateSection struct {
 
 // TemplateData represents the full template structure for the designer
 type TemplateData struct {
-	Name        string            `json:"name"`
-	Description string            `json:"description"`
-	PageSize    string            `json:"pageSize"`
-	Orientation string            `json:"orientation"`
-	Margins     map[string]float64 `json:"margins"`
-	Sections    []TemplateSection `json:"sections"`
+	Name        string                 `json:"name"`
+	Description string                 `json:"description"`
+	PageSize    string                 `json:"pageSize"`
+	Orientation string                 `json:"orientation"`
+	Margins     map[string]float64     `json:"margins"`
+	Sections    []TemplateSection      `json:"sections"`
 	Styles      map[string]interface{} `json:"styles"`
 }
 
@@ -88,6 +97,27 @@ func (d *Designer) OpenTemplate(filePath string) (*TemplateData, error) {
 	return &template, nil
 }
 
+// OpenFileDialog shows the open file dialog
+func (d *Designer) OpenFileDialog() (string, error) {
+	filePath, err := runtime.OpenFileDialog(d.ctx, runtime.OpenDialogOptions{
+		Title: "Open Template",
+		Filters: []runtime.FileFilter{
+			{
+				DisplayName: "ReportGo Templates (*.json)",
+				Pattern:     "*.json",
+			},
+			{
+				DisplayName: "All Files (*.*)",
+				Pattern:     "*.*",
+			},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	return filePath, nil
+}
+
 // SaveTemplate saves the template to a file
 func (d *Designer) SaveTemplate(filePath string, template *TemplateData) error {
 	data, err := json.MarshalIndent(template, "", "  ")
@@ -101,6 +131,33 @@ func (d *Designer) SaveTemplate(filePath string, template *TemplateData) error {
 
 	d.currentFile = filePath
 	return nil
+}
+
+// SaveFileDialog shows the save file dialog
+func (d *Designer) SaveFileDialog(defaultFilename string) (string, error) {
+	filePath, err := runtime.SaveFileDialog(d.ctx, runtime.SaveDialogOptions{
+		Title:           "Save Template",
+		DefaultFilename: defaultFilename,
+		Filters: []runtime.FileFilter{
+			{
+				DisplayName: "ReportGo Templates (*.json)",
+				Pattern:     "*.json",
+			},
+			{
+				DisplayName: "All Files (*.*)",
+				Pattern:     "*.*",
+			},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	return filePath, nil
+}
+
+// GetCurrentFile returns the current file path
+func (d *Designer) GetCurrentFile() string {
+	return d.currentFile
 }
 
 // ExportToXML exports the template to ReportGo XML format
@@ -145,31 +202,112 @@ func (d *Designer) elementToXML(elem TemplateElement) string {
 			content = c
 		}
 		style := ""
-		if s, ok := elem.Properties["style"].(string); ok {
+		if s, ok := elem.Properties["style"].(string); ok && s != "" {
 			style = fmt.Sprintf(` style="%s"`, s)
 		}
-		return fmt.Sprintf(`            <text%s>%s</text>
-`, style, content)
+		align := ""
+		if a, ok := elem.Properties["align"].(string); ok && a != "" {
+			align = fmt.Sprintf(` align="%s"`, a)
+		}
+		fontSize := ""
+		if fs, ok := elem.Properties["fontSize"].(float64); ok && fs > 0 {
+			fontSize = fmt.Sprintf(` fontSize="%.0f"`, fs)
+		}
+		return fmt.Sprintf(`            <text x="%.0f" y="%.0f" width="%.0f" height="%.0f"%s%s%s>%s</text>
+`, elem.X, elem.Y, elem.Width, elem.Height, style, align, fontSize, content)
+
 	case "image":
 		path := ""
 		if p, ok := elem.Properties["path"].(string); ok {
 			path = p
 		}
-		return fmt.Sprintf(`            <image path="%s" width="%.0f" height="%.0f"/>
-`, path, elem.Width, elem.Height)
+		return fmt.Sprintf(`            <image path="%s" x="%.0f" y="%.0f" width="%.0f" height="%.0f"/>
+`, path, elem.X, elem.Y, elem.Width, elem.Height)
+
 	case "table":
-		return `            <table dataSource="{{.Data}}">
+		dataSource := "{{.Data}}"
+		if ds, ok := elem.Properties["dataSource"].(string); ok && ds != "" {
+			dataSource = ds
+		}
+		return fmt.Sprintf(`            <table dataSource="%s" x="%.0f" y="%.0f" width="%.0f" height="%.0f">
                 <columns>
                     <column header="Column 1" field="col1" width="60"/>
                 </columns>
             </table>
-`
+`, dataSource, elem.X, elem.Y, elem.Width, elem.Height)
+
+	case "list":
+		items := ""
+		if i, ok := elem.Properties["items"].(string); ok {
+			items = i
+		}
+		bullet := "•"
+		if b, ok := elem.Properties["bullet"].(string); ok && b != "" {
+			bullet = b
+		}
+		indent := 10.0
+		if ind, ok := elem.Properties["indent"].(float64); ok {
+			indent = ind
+		}
+		style := ""
+		if s, ok := elem.Properties["style"].(string); ok && s != "" {
+			style = fmt.Sprintf(` style="%s"`, s)
+		}
+		return fmt.Sprintf(`            <list items="%s" bullet="%s" indent="%.0f" x="%.0f" y="%.0f"%s/>
+`, items, bullet, indent, elem.X, elem.Y, style)
+
+	case "keyValueList":
+		dataSource := ""
+		if ds, ok := elem.Properties["dataSource"].(string); ok {
+			dataSource = ds
+		}
+		keyField := "key"
+		if kf, ok := elem.Properties["keyField"].(string); ok && kf != "" {
+			keyField = kf
+		}
+		valueField := "value"
+		if vf, ok := elem.Properties["valueField"].(string); ok && vf != "" {
+			valueField = vf
+		}
+		separator := ":"
+		if sep, ok := elem.Properties["separator"].(string); ok && sep != "" {
+			separator = sep
+		}
+		style := ""
+		if s, ok := elem.Properties["style"].(string); ok && s != "" {
+			style = fmt.Sprintf(` style="%s"`, s)
+		}
+		return fmt.Sprintf(`            <keyValueList dataSource="%s" keyField="%s" valueField="%s" separator="%s" x="%.0f" y="%.0f"%s/>
+`, dataSource, keyField, valueField, separator, elem.X, elem.Y, style)
+
 	case "rectangle":
-		return fmt.Sprintf(`            <rectangle x="%.0f" y="%.0f" width="%.0f" height="%.0f"/>
-`, elem.X, elem.Y, elem.Width, elem.Height)
+		fillColor := ""
+		if fc, ok := elem.Properties["fillColor"].(string); ok {
+			fillColor = fmt.Sprintf(` fillColor="%s"`, fc)
+		}
+		borderColor := ""
+		if bc, ok := elem.Properties["borderColor"].(string); ok {
+			borderColor = fmt.Sprintf(` borderColor="%s"`, bc)
+		}
+		return fmt.Sprintf(`            <rectangle x="%.0f" y="%.0f" width="%.0f" height="%.0f"%s%s/>
+`, elem.X, elem.Y, elem.Width, elem.Height, fillColor, borderColor)
+
 	case "line":
-		return fmt.Sprintf(`            <line x1="%.0f" y1="%.0f" x2="%.0f" y2="%.0f"/>
-`, elem.X, elem.Y, elem.X+elem.Width, elem.Y)
+		color := "#000000"
+		if c, ok := elem.Properties["color"].(string); ok {
+			color = c
+		}
+		thickness := 1.0
+		if t, ok := elem.Properties["thickness"].(float64); ok {
+			thickness = t
+		}
+		lineStyle := ""
+		if ls, ok := elem.Properties["lineStyle"].(string); ok && ls != "solid" {
+			lineStyle = fmt.Sprintf(` style="%s"`, ls)
+		}
+		return fmt.Sprintf(`            <line x1="%.0f" y1="%.0f" x2="%.0f" y2="%.0f" color="%s" width="%.1f"%s/>
+`, elem.X, elem.Y, elem.X+elem.Width, elem.Y, color, thickness, lineStyle)
+
 	default:
 		return ""
 	}

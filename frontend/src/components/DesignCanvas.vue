@@ -210,12 +210,20 @@ const getElementContent = (element: TemplateElement): string => {
   font-size: 12px;
   color: #333;
   user-select: none;
-  transition: box-shadow 0.1s ease;
+  transition: all 0.15s ease;
+  border: 1px dashed transparent;
+}
+
+.element:hover {
+  border-color: #888;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
 }
 
 .element.selected {
   outline: 2px solid #0066cc;
   outline-offset: 1px;
+  box-shadow: 0 0 0 4px rgba(0, 102, 204, 0.1);
+  z-index: 100;
 }
 
 .element-text {
@@ -224,9 +232,17 @@ const getElementContent = (element: TemplateElement): string => {
   padding: 4px;
 }
 
+.element-text.selected {
+  background: rgba(200, 220, 255, 0.5);
+}
+
 .element-image {
   background: rgba(200, 255, 200, 0.3);
   border: 1px dashed #9b9;
+}
+
+.element-image.selected {
+  background: rgba(200, 255, 200, 0.5);
 }
 
 .element-table {
@@ -234,9 +250,17 @@ const getElementContent = (element: TemplateElement): string => {
   border: 1px dashed #b99;
 }
 
+.element-table.selected {
+  background: rgba(255, 220, 200, 0.5);
+}
+
 .element-rectangle {
   background: rgba(240, 240, 240, 0.8);
   border: 1px solid #999;
+}
+
+.element-rectangle.selected {
+  background: rgba(240, 240, 240, 1);
 }
 
 .element-line {
@@ -244,10 +268,20 @@ const getElementContent = (element: TemplateElement): string => {
   height: 2px !important;
 }
 
+.element-line.selected {
+  background: #0066cc;
+  height: 3px !important;
+}
+
 .element-list,
 .element-keyValueList {
   background: rgba(255, 255, 200, 0.3);
   border: 1px dashed #bb9;
+}
+
+.element-list.selected,
+.element-keyValueList.selected {
+  background: rgba(255, 255, 200, 0.5);
 }
 
 .resize-handles {

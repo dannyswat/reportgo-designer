@@ -6,7 +6,10 @@ import {
   TextProperties,
   ImageProperties,
   RectangleProperties,
-  TableProperties
+  TableProperties,
+  ListProperties,
+  KeyValueListProperties,
+  LineProperties
 } from './properties'
 
 const props = defineProps<{
@@ -70,6 +73,15 @@ const elementLabel = computed(() => {
       
       <!-- Table Properties -->
       <TableProperties v-if="element.type === 'table'" :element="element" @update="updateProperty" />
+      
+      <!-- List Properties -->
+      <ListProperties v-if="element.type === 'list'" :element="element" @update="updateProperty" />
+      
+      <!-- Key-Value List Properties -->
+      <KeyValueListProperties v-if="element.type === 'keyValueList'" :element="element" @update="updateProperty" />
+      
+      <!-- Line Properties -->
+      <LineProperties v-if="element.type === 'line'" :element="element" @update="updateProperty" />
       
     </template>
     <template v-else>
