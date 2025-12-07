@@ -44,15 +44,27 @@ type TemplateSection struct {
 	Elements []TemplateElement `json:"elements"`
 }
 
+// Style defines a text style
+type Style struct {
+	Name       string  `json:"name"`
+	FontFamily string  `json:"fontFamily,omitempty"`
+	FontSize   int     `json:"fontSize,omitempty"`
+	FontStyle  string  `json:"fontStyle,omitempty"` // '', 'B', 'I', 'BI'
+	TextColor  string  `json:"textColor,omitempty"` // hex color
+	FillColor  string  `json:"fillColor,omitempty"` // hex color
+	Align      string  `json:"align,omitempty"`     // 'L', 'C', 'R'
+	LineHeight float64 `json:"lineHeight,omitempty"`
+}
+
 // TemplateData represents the full template structure for the designer
 type TemplateData struct {
-	Name        string                 `json:"name"`
-	Description string                 `json:"description"`
-	PageSize    string                 `json:"pageSize"`
-	Orientation string                 `json:"orientation"`
-	Margins     map[string]float64     `json:"margins"`
-	Sections    []TemplateSection      `json:"sections"`
-	Styles      map[string]interface{} `json:"styles"`
+	Name        string             `json:"name"`
+	Description string             `json:"description"`
+	PageSize    string             `json:"pageSize"`
+	Orientation string             `json:"orientation"`
+	Margins     map[string]float64 `json:"margins"`
+	Sections    []TemplateSection  `json:"sections"`
+	Styles      []Style            `json:"styles"`
 }
 
 // NewTemplate creates a new empty template
@@ -76,7 +88,44 @@ func (d *Designer) NewTemplate() *TemplateData {
 				Elements: []TemplateElement{},
 			},
 		},
-		Styles: make(map[string]interface{}),
+		Styles: []Style{
+			{
+				Name:       "body",
+				FontFamily: "Arial",
+				FontSize:   10,
+				FontStyle:  "",
+				TextColor:  "#000000",
+				Align:      "L",
+				LineHeight: 1.2,
+			},
+			{
+				Name:       "heading1",
+				FontFamily: "Arial",
+				FontSize:   18,
+				FontStyle:  "B",
+				TextColor:  "#000000",
+				Align:      "L",
+				LineHeight: 1.4,
+			},
+			{
+				Name:       "heading2",
+				FontFamily: "Arial",
+				FontSize:   14,
+				FontStyle:  "B",
+				TextColor:  "#000000",
+				Align:      "L",
+				LineHeight: 1.3,
+			},
+			{
+				Name:       "title",
+				FontFamily: "Arial",
+				FontSize:   24,
+				FontStyle:  "B",
+				TextColor:  "#000000",
+				Align:      "C",
+				LineHeight: 1.5,
+			},
+		},
 	}
 }
 

@@ -17,6 +17,7 @@ const emit = defineEmits<{
   new: []
   open: [template: any]
   updateFilename: [filename: string]
+  openStyles: []
 }>()
 
 const currentFilename = ref('')
@@ -111,6 +112,12 @@ const handleExport = async (props: { template: any }) => {
       <button @click="handleSaveAs({ template })" title="Save Template As...">
         <span class="icon">💾</span>
         Save As...
+      </button>
+    </div>
+    <div class="toolbar-group">
+      <button @click="emit('openStyles')" title="Manage Styles">
+        <span class="icon">🎨</span>
+        Styles
       </button>
     </div>
     <div class="toolbar-group">

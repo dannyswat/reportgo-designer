@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import type { TemplateElement } from '../../types'
+import type { TemplateElement, Style } from '../../types'
 
 defineProps<{
   element: TemplateElement
+  styles: Style[]
 }>()
 
 const emit = defineEmits<{

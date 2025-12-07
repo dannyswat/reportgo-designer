@@ -4,7 +4,9 @@ import Toolbar from './components/Toolbar.vue'
 import ElementToolbox from './components/ElementToolbox.vue'
 import DesignCanvas from './components/DesignCanvas.vue'
 import PropertyPanel from './components/PropertyPanel.vue'
+import StyleManager from './components/StyleManager.vue'
 import { NewTemplate, GetElementTypes } from '../wailsjs/go/main/Designer'
+import type { Style } from './types'
 
 interface ElementType {
   type: string
@@ -35,13 +37,14 @@ interface TemplateData {
   orientation: string
   margins: Record<string, number>
   sections: TemplateSection[]
-  styles: Record<string, any>
+  styles: Style[]
 }
 
 const template = ref<TemplateData | null>(null)
 const selectedElement = ref<TemplateElement | null>(null)
 const elementTypes = ref<ElementType[]>([])
 const currentFilename = ref('')
+const showStyleManager = ref(false)
 
 onMounted(async () => {
   template.value = await NewTemplate()
@@ -128,6 +131,12 @@ const handleDeleteElement = () => {
     selectedElement.value = null
   }
 }
+
+const handleUpdateStyles = (styles: Style[]) => {
+  if (!template.value) return
+  template.value.styles = styles
+}
+
 </script>
 
 <template>
@@ -137,6 +146,7 @@ const handleDeleteElement = () => {
       @new="handleNewTemplate"
       @open="handleOpenTemplate"
       @update-filename="handleUpdateFilename"
+      @open-styles="showStyleManager = true"
     />
     <div class="main-content">
       <ElementToolbox 
@@ -146,14 +156,27 @@ const handleDeleteElement = () => {
       <DesignCanvas 
         :template="template"
         :selectedElement="selectedElement"
+        :styles="template?.styles || []"
         @select-element="handleSelectElement"
         @update-element="handleUpdateElement"
         @add-element="handleAddElement"
       />
       <PropertyPanel 
         :element="selectedElement"
+        :styles="template?.styles || []"
         @update="handleUpdateElement"
         @delete="handleDeleteElement"
+      />
+    </div>
+    
+    <!-- Style Manager Modal -->
+    <div v-if="showStyleManager" class="modal-backdrop" @click="showStyleManager = false">
+      <StyleManager 
+        v-if="template"
+        :styles="template.styles"
+        @update:styles="handleUpdateStyles"
+        @close="showStyleManager = false"
+        @click.stop
       />
     </div>
   </div>
@@ -181,5 +204,18 @@ body {
   display: flex;
   flex: 1;
   overflow: hidden;
+}
+
+.modal-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 999;
 }
 </style>

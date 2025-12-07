@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { TemplateElement } from '../types'
+import type { TemplateElement, Style } from '../types'
 import {
   PositionSizeProperties,
   TextProperties,
@@ -14,6 +14,7 @@ import {
 
 const props = defineProps<{
   element: TemplateElement | null
+  styles: Style[]
 }>()
 
 const emit = defineEmits<{
@@ -63,7 +64,7 @@ const elementLabel = computed(() => {
       <PositionSizeProperties :element="element" @update="updatePosition" />
       
       <!-- Text Properties -->
-      <TextProperties v-if="element.type === 'text'" :element="element" @update="updateProperty" />
+      <TextProperties v-if="element.type === 'text'" :element="element" :styles="styles" @update="updateProperty" />
       
       <!-- Image Properties -->
       <ImageProperties v-if="element.type === 'image'" :element="element" @update="updateProperty" />
@@ -72,10 +73,10 @@ const elementLabel = computed(() => {
       <RectangleProperties v-if="element.type === 'rectangle'" :element="element" @update="updateProperty" />
       
       <!-- Table Properties -->
-      <TableProperties v-if="element.type === 'table'" :element="element" @update="updateProperty" />
+      <TableProperties v-if="element.type === 'table'" :element="element" :styles="styles" @update="updateProperty" />
       
       <!-- List Properties -->
-      <ListProperties v-if="element.type === 'list'" :element="element" @update="updateProperty" />
+      <ListProperties v-if="element.type === 'list'" :element="element" :styles="styles" @update="updateProperty" />
       
       <!-- Key-Value List Properties -->
       <KeyValueListProperties v-if="element.type === 'keyValueList'" :element="element" @update="updateProperty" />

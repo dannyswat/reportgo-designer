@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import type { Style } from '../types'
 
 interface TemplateElement {
   id: string
@@ -14,6 +15,7 @@ interface TemplateElement {
 const props = defineProps<{
   template: any
   selectedElement: TemplateElement | null
+  styles?: Style[]
 }>()
 
 const emit = defineEmits<{
@@ -173,13 +175,36 @@ const handleDragOver = (event: DragEvent) => {
 
 const getElementStyle = (element: TemplateElement) => {
   const scale = zoom.value / 100
-  return {
+  const baseStyle: Record<string, any> = {
     left: `${element.x * scale}px`,
     top: `${element.y * scale}px`,
     width: `${element.width * scale}px`,
     height: element.type === 'line' ? '2px' : `${element.height * scale}px`,
-    fontSize: `${12 * scale}px`
   }
+  
+  // Apply style properties for text-based elements
+  if (['text', 'list', 'keyValueList'].includes(element.type)) {
+    const styleName = element.properties.style
+    const style = props.styles?.find(s => s.name === styleName)
+    
+    if (style) {
+      baseStyle.fontFamily = style.fontFamily || 'Arial'
+      baseStyle.fontSize = `${(style.fontSize || 10) * scale}pt`
+      baseStyle.fontWeight = style.fontStyle?.includes('B') ? 'bold' : 'normal'
+      baseStyle.fontStyle = style.fontStyle?.includes('I') ? 'italic' : 'normal'
+      baseStyle.color = style.textColor || '#000000'
+      baseStyle.backgroundColor = style.fillColor || 'transparent'
+      const align = style.align === 'C' ? 'center' : style.align === 'R' ? 'right' : 'left'
+      baseStyle.textAlign = align
+      baseStyle.lineHeight = style.lineHeight || 1.2
+    } else {
+      baseStyle.fontSize = `${12 * scale}px`
+    }
+  } else {
+    baseStyle.fontSize = `${12 * scale}px`
+  }
+  
+  return baseStyle
 }
 
 const getElementContent = (element: TemplateElement): string => {
@@ -191,9 +216,9 @@ const getElementContent = (element: TemplateElement): string => {
     case 'table':
       return '📊 Table'
     case 'list':
-      return '📋 List'
+      return element.properties.items || 'List Item'
     case 'keyValueList':
-      return '✅ Key-Value List'
+      return element.properties.dataSource || 'Key-Value List'
     default:
       return element.type
   }
@@ -255,10 +280,26 @@ const getElementContent = (element: TemplateElement): string => {
           @mousedown="handleMouseDown($event, element)"
         >
           <template v-if="element.type === 'rectangle'">
-            <!-- Rectangle shows as a box -->
+            <!-- Rectangle shows as a box with fill and border -->
           </template>
           <template v-else-if="element.type === 'line'">
             <!-- Line -->
+          </template>
+          <template v-else-if="element.type === 'list'">
+            <div class="list-preview">
+              <div class="list-item">
+                <span class="bullet">{{ element.properties.bullet || '•' }}</span>
+                <span class="list-text">{{ getElementContent(element) }}</span>
+              </div>
+            </div>
+          </template>
+          <template v-else-if="element.type === 'keyValueList'">
+            <div class="kvlist-preview">
+              <div class="kv-item">
+                <span class="key">Key:</span>
+                <span class="value">Value</span>
+              </div>
+            </div>
           </template>
           <template v-else>
             {{ getElementContent(element) }}
@@ -472,5 +513,45 @@ const getElementContent = (element: TemplateElement): string => {
   bottom: -4px;
   right: -4px;
   cursor: se-resize;
+}
+
+.list-preview {
+  padding: 4px;
+  overflow: hidden;
+}
+
+.list-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.bullet {
+  flex-shrink: 0;
+  min-width: 12px;
+}
+
+.list-text {
+  flex: 1;
+  word-break: break-word;
+}
+
+.kvlist-preview {
+  padding: 4px;
+  overflow: hidden;
+}
+
+.kv-item {
+  display: flex;
+  gap: 8px;
+}
+
+.key {
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.value {
+  flex: 1;
 }
 </style>

@@ -28,9 +28,11 @@ export interface Style {
   name: string
   fontFamily?: string
   fontSize?: number
-  fontStyle?: string
-  color?: string
-  align?: 'L' | 'C' | 'R'
+  fontStyle?: string // '', 'B', 'I', 'BI'
+  textColor?: string // hex color
+  fillColor?: string // hex color
+  align?: string // 'L', 'C', 'R'
+  lineHeight?: number
 }
 
 export interface Section {

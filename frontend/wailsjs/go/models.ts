@@ -1,5 +1,31 @@
 export namespace main {
 	
+	export class Style {
+	    name: string;
+	    fontFamily?: string;
+	    fontSize?: number;
+	    fontStyle?: string;
+	    textColor?: string;
+	    fillColor?: string;
+	    align?: string;
+	    lineHeight?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Style(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.fontFamily = source["fontFamily"];
+	        this.fontSize = source["fontSize"];
+	        this.fontStyle = source["fontStyle"];
+	        this.textColor = source["textColor"];
+	        this.fillColor = source["fillColor"];
+	        this.align = source["align"];
+	        this.lineHeight = source["lineHeight"];
+	    }
+	}
 	export class TemplateElement {
 	    id: string;
 	    type: string;
@@ -65,7 +91,7 @@ export namespace main {
 	    orientation: string;
 	    margins: Record<string, number>;
 	    sections: TemplateSection[];
-	    styles: Record<string, any>;
+	    styles: Style[];
 	
 	    static createFrom(source: any = {}) {
 	        return new TemplateData(source);
@@ -79,7 +105,7 @@ export namespace main {
 	        this.orientation = source["orientation"];
 	        this.margins = source["margins"];
 	        this.sections = this.convertValues(source["sections"], TemplateSection);
-	        this.styles = source["styles"];
+	        this.styles = this.convertValues(source["styles"], Style);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
