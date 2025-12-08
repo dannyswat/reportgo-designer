@@ -79,7 +79,7 @@ const elementLabel = computed(() => {
       <ListProperties v-if="element.type === 'list'" :element="element" :styles="styles" @update="updateProperty" />
       
       <!-- Key-Value List Properties -->
-      <KeyValueListProperties v-if="element.type === 'keyValueList'" :element="element" @update="updateProperty" />
+      <KeyValueListProperties v-if="element.type === 'keyValueList'" :element="element" :styles="styles" @update="updateProperty" />
       
       <!-- Line Properties -->
       <LineProperties v-if="element.type === 'line'" :element="element" @update="updateProperty" />

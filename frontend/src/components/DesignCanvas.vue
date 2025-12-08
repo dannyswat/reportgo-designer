@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import type { Style } from '../types'
 
 interface TemplateElement {
@@ -34,10 +34,23 @@ const showGrid = ref(true)
 const snapToGrid = ref(true)
 const gridSize = ref(10) // 10px grid
 const zoom = ref(100) // 100% zoom
+const contextMenu = ref<{ show: boolean; x: number; y: number; element: TemplateElement | null }>({ show: false, x: 0, y: 0, element: null })
 
 // A4 dimensions in mm, scaled for display
 const basePageWidth = 210 * 2.5  // ~525px
 const basePageHeight = 297 * 2.5 // ~742px
+
+// Margins from template (in mm, convert to display units)
+const margins = computed(() => {
+  const m = props.template?.margins || { top: 15, right: 15, bottom: 15, left: 15 }
+  const scale = zoom.value / 100
+  return {
+    top: m.top * 2.5 * scale,
+    right: m.right * 2.5 * scale,
+    bottom: m.bottom * 2.5 * scale,
+    left: m.left * 2.5 * scale
+  }
+})
 
 const pageWidth = computed(() => basePageWidth * (zoom.value / 100))
 const pageHeight = computed(() => basePageHeight * (zoom.value / 100))
@@ -67,6 +80,60 @@ const handleCanvasClick = (event: MouseEvent) => {
   if (event.target === canvasRef.value) {
     emit('select-element', null)
   }
+  contextMenu.value.show = false
+}
+
+const handleContextMenu = (event: MouseEvent, element: TemplateElement) => {
+  event.preventDefault()
+  event.stopPropagation()
+  contextMenu.value = {
+    show: true,
+    x: event.clientX,
+    y: event.clientY,
+    element
+  }
+}
+
+const moveToFirst = () => {
+  if (!contextMenu.value.element || !props.template) return
+  const elementList = props.template.sections[0].elements
+  const index = elementList.findIndex((e: TemplateElement) => e.id === contextMenu.value.element!.id)
+  if (index > 0) {
+    const [element] = elementList.splice(index, 1)
+    elementList.unshift(element)
+  }
+  contextMenu.value.show = false
+}
+
+const moveUp = () => {
+  if (!contextMenu.value.element || !props.template) return
+  const elementList = props.template.sections[0].elements
+  const index = elementList.findIndex((e: TemplateElement) => e.id === contextMenu.value.element!.id)
+  if (index > 0) {
+    [elementList[index - 1], elementList[index]] = [elementList[index], elementList[index - 1]]
+  }
+  contextMenu.value.show = false
+}
+
+const moveDown = () => {
+  if (!contextMenu.value.element || !props.template) return
+  const elementList = props.template.sections[0].elements
+  const index = elementList.findIndex((e: TemplateElement) => e.id === contextMenu.value.element!.id)
+  if (index < elementList.length - 1) {
+    [elementList[index], elementList[index + 1]] = [elementList[index + 1], elementList[index]]
+  }
+  contextMenu.value.show = false
+}
+
+const moveToLast = () => {
+  if (!contextMenu.value.element || !props.template) return
+  const elementList = props.template.sections[0].elements
+  const index = elementList.findIndex((e: TemplateElement) => e.id === contextMenu.value.element!.id)
+  if (index < elementList.length - 1) {
+    const [element] = elementList.splice(index, 1)
+    elementList.push(element)
+  }
+  contextMenu.value.show = false
 }
 
 const handleElementClick = (event: MouseEvent, element: TemplateElement) => {
@@ -175,33 +242,102 @@ const handleDragOver = (event: DragEvent) => {
 
 const getElementStyle = (element: TemplateElement) => {
   const scale = zoom.value / 100
-  const baseStyle: Record<string, any> = {
-    left: `${element.x * scale}px`,
-    top: `${element.y * scale}px`,
-    width: `${element.width * scale}px`,
-    height: element.type === 'line' ? '2px' : `${element.height * scale}px`,
+  
+  // Calculate auto-positioning
+  let x = element.x
+  let y = element.y
+  
+  if (element.x === -1 || element.y === -1) {
+    const elementList = elements.value
+    const currentIndex = elementList.findIndex((e: TemplateElement) => e.id === element.id)
+    
+    // Start position from margin
+    let autoY = margins.value.top / scale
+    let autoX = margins.value.left / scale
+    
+    // Calculate cumulative height of previous elements
+    for (let i = 0; i < currentIndex; i++) {
+      const prevElement = elementList[i]
+      if (prevElement.y !== -1) continue // Skip fixed position elements
+      
+      autoY += prevElement.height + (prevElement.properties.spacingAfter || 0)
+    }
+    
+    if (element.x === -1) x = autoX
+    if (element.y === -1) y = autoY
   }
   
-  // Apply style properties for text-based elements
-  if (['text', 'list', 'keyValueList'].includes(element.type)) {
-    const styleName = element.properties.style
-    const style = props.styles?.find(s => s.name === styleName)
-    
-    if (style) {
-      baseStyle.fontFamily = style.fontFamily || 'Arial'
-      baseStyle.fontSize = `${(style.fontSize || 10) * scale}pt`
-      baseStyle.fontWeight = style.fontStyle?.includes('B') ? 'bold' : 'normal'
-      baseStyle.fontStyle = style.fontStyle?.includes('I') ? 'italic' : 'normal'
-      baseStyle.color = style.textColor || '#000000'
-      baseStyle.backgroundColor = style.fillColor || 'transparent'
-      const align = style.align === 'C' ? 'center' : style.align === 'R' ? 'right' : 'left'
-      baseStyle.textAlign = align
-      baseStyle.lineHeight = style.lineHeight || 1.2
-    } else {
+  const baseStyle: Record<string, any> = {
+    left: `${x * scale}px`,
+    top: `${y * scale}px`,
+    width: `${element.width * scale}px`,
+    height: element.type === 'line' ? `${(element.properties.thickness || 1) * scale}px` : `${element.height * scale}px`,
+  }
+  
+  // Apply element-specific properties
+  switch (element.type) {
+    case 'text':
+    case 'list':
+    case 'keyValueList':
+      // Apply style properties for text-based elements
+      const styleName = element.properties.style
+      const style = props.styles?.find(s => s.name === styleName)
+      
+      if (style) {
+        baseStyle.fontFamily = style.fontFamily || 'Arial'
+        baseStyle.fontSize = `${(style.fontSize || 10) * scale}pt`
+        baseStyle.fontWeight = style.fontStyle?.includes('B') ? 'bold' : 'normal'
+        baseStyle.fontStyle = style.fontStyle?.includes('I') ? 'italic' : 'normal'
+        baseStyle.color = style.textColor || '#000000'
+        baseStyle.backgroundColor = style.fillColor || 'transparent'
+        const align = style.align === 'C' ? 'center' : style.align === 'R' ? 'right' : 'left'
+        baseStyle.textAlign = align
+        baseStyle.lineHeight = style.lineHeight || 1.2
+      } else {
+        // Apply default text properties if no style
+        baseStyle.fontSize = element.properties.fontSize ? `${element.properties.fontSize * scale}pt` : `${12 * scale}px`
+      }
+      
+      // Direct align property overrides style alignment
+      if (element.properties.align) {
+        const align = element.properties.align === 'C' ? 'center' : 
+                     element.properties.align === 'R' ? 'right' : 'left'
+        baseStyle.textAlign = align
+      }
+      break
+      
+    case 'rectangle':
+      baseStyle.backgroundColor = element.properties.fillColor || '#ffffff'
+      baseStyle.border = `${1 * scale}px solid ${element.properties.borderColor || '#000000'}`
+      break
+      
+    case 'line':
+      baseStyle.backgroundColor = element.properties.color || '#000000'
+      baseStyle.opacity = (element.properties.opacity || 100) / 100
+      
+      // Apply line style
+      if (element.properties.lineStyle === 'dashed') {
+        baseStyle.backgroundImage = `linear-gradient(to right, ${element.properties.color || '#000000'} 50%, transparent 50%)`
+        baseStyle.backgroundSize = `${10 * scale}px ${(element.properties.thickness || 1) * scale}px`
+        baseStyle.backgroundColor = 'transparent'
+      } else if (element.properties.lineStyle === 'dotted') {
+        baseStyle.backgroundImage = `linear-gradient(to right, ${element.properties.color || '#000000'} 30%, transparent 30%)`
+        baseStyle.backgroundSize = `${5 * scale}px ${(element.properties.thickness || 1) * scale}px`
+        baseStyle.backgroundColor = 'transparent'
+      }
+      break
+      
+    case 'image':
+      if (element.properties.path) {
+        baseStyle.backgroundImage = `url(${element.properties.path})`
+        baseStyle.backgroundSize = 'contain'
+        baseStyle.backgroundRepeat = 'no-repeat'
+        baseStyle.backgroundPosition = 'center'
+      }
+      break
+      
+    default:
       baseStyle.fontSize = `${12 * scale}px`
-    }
-  } else {
-    baseStyle.fontSize = `${12 * scale}px`
   }
   
   return baseStyle
@@ -223,6 +359,22 @@ const getElementContent = (element: TemplateElement): string => {
       return element.type
   }
 }
+
+// Close context menu on click outside
+const handleClickOutside = (event: MouseEvent) => {
+  const target = event.target as HTMLElement
+  if (!target.closest('.context-menu')) {
+    contextMenu.value.show = false
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('click', handleClickOutside)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('click', handleClickOutside)
+})
 </script>
 
 <template>
@@ -278,6 +430,7 @@ const getElementContent = (element: TemplateElement): string => {
           :style="getElementStyle(element)"
           @click="handleElementClick($event, element)"
           @mousedown="handleMouseDown($event, element)"
+          @contextmenu="handleContextMenu($event, element)"
         >
           <template v-if="element.type === 'rectangle'">
             <!-- Rectangle shows as a box with fill and border -->
@@ -286,7 +439,7 @@ const getElementContent = (element: TemplateElement): string => {
             <!-- Line -->
           </template>
           <template v-else-if="element.type === 'list'">
-            <div class="list-preview">
+            <div class="list-preview" :style="{ paddingLeft: `${(element.properties.indent || 10) * (zoom / 100)}px`, width: '100%' }">
               <div class="list-item">
                 <span class="bullet">{{ element.properties.bullet || '•' }}</span>
                 <span class="list-text">{{ getElementContent(element) }}</span>
@@ -294,11 +447,16 @@ const getElementContent = (element: TemplateElement): string => {
             </div>
           </template>
           <template v-else-if="element.type === 'keyValueList'">
-            <div class="kvlist-preview">
-              <div class="kv-item">
-                <span class="key">Key:</span>
+            <div class="kvlist-preview" style="width: 100%">
+              <div class="kv-item" :style="{ gap: `${4 * (zoom / 100)}px` }">
+                <span class="key" :style="{ minWidth: `${(element.properties.keyWidth || 40) * (zoom / 100)}px` }">Key:</span>
                 <span class="value">Value</span>
               </div>
+            </div>
+          </template>
+          <template v-else-if="element.type === 'text'">
+            <div class="text-content" style="width: 100%">
+              {{ getElementContent(element) }}
             </div>
           </template>
           <template v-else>
@@ -310,6 +468,26 @@ const getElementContent = (element: TemplateElement): string => {
             <div class="handle handle-se" @mousedown="handleResizeStart"></div>
           </div>
         </div>
+      </div>
+    </div>
+    
+    <!-- Context Menu -->
+    <div 
+      v-if="contextMenu.show" 
+      class="context-menu"
+      :style="{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }"
+    >
+      <div class="context-menu-item" @click="moveToFirst">
+        <span>Move to First</span>
+      </div>
+      <div class="context-menu-item" @click="moveUp">
+        <span>Move Up</span>
+      </div>
+      <div class="context-menu-item" @click="moveDown">
+        <span>Move Down</span>
+      </div>
+      <div class="context-menu-item" @click="moveToLast">
+        <span>Move to Last</span>
       </div>
     </div>
   </div>
@@ -412,13 +590,14 @@ const getElementContent = (element: TemplateElement): string => {
   position: absolute;
   cursor: move;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: flex-start;
+  justify-content: flex-start;
   font-size: 12px;
   color: #333;
   user-select: none;
   transition: all 0.15s ease;
   border: 1px dashed transparent;
+  padding: 2px;
 }
 
 .element:hover {
@@ -434,61 +613,52 @@ const getElementContent = (element: TemplateElement): string => {
 }
 
 .element-text {
-  background: rgba(200, 220, 255, 0.3);
   border: 1px dashed #99b;
   padding: 4px;
+  overflow: hidden;
+  word-wrap: break-word;
 }
 
-.element-text.selected {
-  background: rgba(200, 220, 255, 0.5);
+.element-text:not([style*="background"]) {
+  background: rgba(200, 220, 255, 0.1);
 }
 
 .element-image {
-  background: rgba(200, 255, 200, 0.3);
   border: 1px dashed #9b9;
 }
 
-.element-image.selected {
-  background: rgba(200, 255, 200, 0.5);
+.element-image:not([style*="background"]) {
+  background: rgba(200, 255, 200, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
 }
 
 .element-table {
-  background: rgba(255, 220, 200, 0.3);
   border: 1px dashed #b99;
+  padding: 4px;
 }
 
-.element-table.selected {
-  background: rgba(255, 220, 200, 0.5);
-}
-
-.element-rectangle {
-  background: rgba(240, 240, 240, 0.8);
-  border: 1px solid #999;
-}
-
-.element-rectangle.selected {
-  background: rgba(240, 240, 240, 1);
+.element-table:not([style*="background"]) {
+  background: rgba(255, 220, 200, 0.1);
 }
 
 .element-line {
-  background: #333;
-  height: 2px !important;
-}
-
-.element-line.selected {
-  background: #0066cc;
-  height: 3px !important;
+  /* Line styles are applied directly from properties */
+  cursor: ns-resize;
 }
 
 .element-list,
 .element-keyValueList {
-  background: rgba(255, 255, 200, 0.3);
   border: 1px dashed #bb9;
+  padding: 4px;
+  overflow: hidden;
 }
 
-.element-list.selected,
-.element-keyValueList.selected {
-  background: rgba(255, 255, 200, 0.5);
+.element-list:not([style*="background"]),
+.element-keyValueList:not([style*="background"]) {
+  background: rgba(255, 255, 200, 0.1);
 }
 
 .resize-handles {
@@ -553,5 +723,31 @@ const getElementContent = (element: TemplateElement): string => {
 
 .value {
   flex: 1;
+}
+
+.context-menu {
+  position: fixed;
+  background: white;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  z-index: 10000;
+  min-width: 160px;
+  padding: 4px 0;
+}
+
+.context-menu-item {
+  padding: 8px 16px;
+  cursor: pointer;
+  font-size: 13px;
+  transition: background 0.2s;
+}
+
+.context-menu-item:hover {
+  background: #f0f0f0;
+}
+
+.context-menu-item span {
+  display: block;
 }
 </style>

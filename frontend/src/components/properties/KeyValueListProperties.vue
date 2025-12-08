@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import type { TemplateElement } from '../../types'
+import type { TemplateElement, Style } from '../../types'
 
 defineProps<{
   element: TemplateElement
+  styles: Style[]
 }>()
 
 const emit = defineEmits<{
@@ -35,7 +36,10 @@ const emit = defineEmits<{
     </div>
     <div class="property-row">
       <label>Style</label>
-      <input type="text" :value="element.properties.style" @input="emit('update', 'style', ($event.target as HTMLInputElement).value)" placeholder="Style name">
+      <select :value="element.properties.style || ''" @change="emit('update', 'style', ($event.target as HTMLSelectElement).value)">
+        <option value="">None</option>
+        <option v-for="style in styles" :key="style.name" :value="style.name">{{ style.name }}</option>
+      </select>
     </div>
     <div class="property-row">
       <label>Spacing After (mm)</label>
@@ -81,12 +85,19 @@ input {
   font-size: 13px;
 }
 
-input:focus {
+input:focus, select:focus {
   outline: none;
   border-color: #0066cc;
 }
 
 input[type="number"] {
   width: 100%;
+}
+
+select {
+  padding: 6px 8px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 13px;
 }
 </style>

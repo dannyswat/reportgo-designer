@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import type { TemplateElement, Style } from '../../types'
 
-const props = defineProps<{
+defineProps<{
   element: TemplateElement
   styles: Style[]
 }>()
@@ -10,30 +9,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   update: [key: string, value: any]
 }>()
-
-const selectedStyle = computed(() => {
-  const styleName = props.element.properties.style
-  if (!styleName) return null
-  return props.styles.find(s => s.name === styleName)
-})
-
-const previewStyle = computed(() => {
-  const style = selectedStyle.value
-  if (!style) return {}
-  
-  const align = style.align === 'C' ? 'center' : style.align === 'R' ? 'right' : 'left'
-  
-  return {
-    fontFamily: style.fontFamily || 'Arial',
-    fontSize: `${style.fontSize || 10}pt`,
-    fontWeight: style.fontStyle?.includes('B') ? 'bold' : 'normal',
-    fontStyle: style.fontStyle?.includes('I') ? 'italic' : 'normal',
-    color: style.textColor || '#000000',
-    backgroundColor: style.fillColor || 'transparent',
-    textAlign: align as 'left' | 'center' | 'right',
-    lineHeight: style.lineHeight || 1.2
-  }
-})
 </script>
 
 <template>
@@ -63,12 +38,6 @@ const previewStyle = computed(() => {
         <option value="">None</option>
         <option v-for="style in styles" :key="style.name" :value="style.name">{{ style.name }}</option>
       </select>
-      <div v-if="selectedStyle" class="style-preview" :style="previewStyle">
-        <div class="preview-label">Preview:</div>
-        <span :style="{ marginLeft: `${element.properties.indent || 10}px` }">
-          {{ element.properties.bullet || '•' }} Sample List Item
-        </span>
-      </div>
     </div>
     <div class="property-row">
       <label>Spacing After (mm)</label>
@@ -121,26 +90,5 @@ input:focus, select:focus {
 
 input[type="number"] {
   width: 100%;
-}
-
-.style-preview {
-  margin-top: 8px;
-  padding: 12px;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  background: #f9f9f9;
-  min-height: 40px;
-  word-wrap: break-word;
-}
-
-.preview-label {
-  font-size: 10px;
-  color: #999;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin-bottom: 6px;
-  font-weight: normal !important;
-  font-style: normal !important;
-  text-align: left !important;
 }
 </style>
