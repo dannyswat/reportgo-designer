@@ -26,7 +26,7 @@ const emit = defineEmits<{
       </select>
     </div>
     <div class="property-row">
-      <label>Font Size</label>
+      <label>Font Size (pt)</label>
       <input type="number" :value="element.properties.fontSize" @input="emit('update', 'fontSize', Number(($event.target as HTMLInputElement).value))">
     </div>
     <div class="property-row">

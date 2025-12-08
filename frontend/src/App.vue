@@ -163,6 +163,7 @@ const handleUpdateStyles = (styles: Style[]) => {
       />
       <PropertyPanel 
         :element="selectedElement"
+        :template="template"
         :styles="template?.styles || []"
         @update="handleUpdateElement"
         @delete="handleDeleteElement"

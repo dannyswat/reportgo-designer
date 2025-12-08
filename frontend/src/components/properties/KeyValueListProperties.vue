@@ -31,7 +31,7 @@ const emit = defineEmits<{
       <input type="text" :value="element.properties.separator || ':'" @input="emit('update', 'separator', ($event.target as HTMLInputElement).value)" placeholder=":">
     </div>
     <div class="property-row">
-      <label>Key Width (%)</label>
+      <label>Key Width (mm)</label>
       <input type="number" :value="element.properties.keyWidth || 40" @input="emit('update', 'keyWidth', Number(($event.target as HTMLInputElement).value))" min="10" max="90">
     </div>
     <div class="property-row">

@@ -278,12 +278,69 @@ func (d *Designer) elementToXML(elem TemplateElement) string {
 		if ds, ok := elem.Properties["dataSource"].(string); ok && ds != "" {
 			dataSource = ds
 		}
-		return fmt.Sprintf(`            <table dataSource="%s" x="%.0f" y="%.0f" width="%.0f" height="%.0f">
-                <columns>
-                    <column header="Column 1" field="col1" width="60"/>
-                </columns>
+
+		// Build attributes
+		attrs := ""
+		if hs, ok := elem.Properties["headerStyle"].(string); ok && hs != "" {
+			attrs += fmt.Sprintf(` headerStyle="%s"`, hs)
+		}
+		if cs, ok := elem.Properties["cellStyle"].(string); ok && cs != "" {
+			attrs += fmt.Sprintf(` cellStyle="%s"`, cs)
+		}
+		if border, ok := elem.Properties["border"].(bool); ok {
+			attrs += fmt.Sprintf(` border="%t"`, border)
+		}
+		if sa, ok := elem.Properties["spacingAfter"].(float64); ok && sa > 0 {
+			attrs += fmt.Sprintf(` spacingAfter="%.0f"`, sa)
+		}
+
+		xml := fmt.Sprintf(`            <table dataSource="%s"%s>
+`, dataSource, attrs)
+
+		// Add alternate row color if exists
+		if arc, ok := elem.Properties["alternateRowColor"].(map[string]interface{}); ok {
+			r := int(arc["r"].(float64))
+			g := int(arc["g"].(float64))
+			b := int(arc["b"].(float64))
+			xml += fmt.Sprintf(`                <alternateRowColor r="%d" g="%d" b="%d"/>
+`, r, g, b)
+		}
+
+		// Add columns
+		xml += `                <columns>
+`
+		if cols, ok := elem.Properties["columns"].([]interface{}); ok && len(cols) > 0 {
+			for _, col := range cols {
+				if colMap, ok := col.(map[string]interface{}); ok {
+					header := colMap["header"].(string)
+					field := colMap["field"].(string)
+					width := colMap["width"].(float64)
+					align := "L"
+					if a, ok := colMap["align"].(string); ok && a != "" {
+						align = a
+					}
+					format := ""
+					if f, ok := colMap["format"].(string); ok && f != "" {
+						format = fmt.Sprintf(` format="%s"`, f)
+					}
+					// Handle auto-width (-1) - omit width attribute for auto-sizing
+					widthAttr := ""
+					if width != -1 {
+						widthAttr = fmt.Sprintf(` width="%.0f"`, width)
+					}
+					xml += fmt.Sprintf(`                    <column header="%s" field="%s"%s align="%s"%s/>
+`, header, field, widthAttr, align, format)
+				}
+			}
+		} else {
+			// Default column if none specified
+			xml += `                    <column header="Column 1" field="col1" width="60" align="L"/>
+`
+		}
+		xml += `                </columns>
             </table>
-`, dataSource, elem.X, elem.Y, elem.Width, elem.Height)
+`
+		return xml
 
 	case "list":
 		items := ""

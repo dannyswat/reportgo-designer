@@ -243,7 +243,7 @@ const handleDragOver = (event: DragEvent) => {
 const getElementStyle = (element: TemplateElement) => {
   const scale = zoom.value / 100
   
-  // Calculate auto-positioning
+  // Calculate auto-positioning (in mm)
   let x = element.x
   let y = element.y
   
@@ -251,27 +251,48 @@ const getElementStyle = (element: TemplateElement) => {
     const elementList = elements.value
     const currentIndex = elementList.findIndex((e: TemplateElement) => e.id === element.id)
     
-    // Start position from margin
-    let autoY = margins.value.top / scale
-    let autoX = margins.value.left / scale
+    // Start position from margin (in mm)
+    const topMarginMm = props.template?.margins?.top || 15
+    const leftMarginMm = props.template?.margins?.left || 15
+    let autoY = topMarginMm
+    let autoX = leftMarginMm
     
-    // Calculate cumulative height of previous elements
+    // Calculate cumulative height of previous elements (in mm)
     for (let i = 0; i < currentIndex; i++) {
       const prevElement = elementList[i]
       if (prevElement.y !== -1) continue // Skip fixed position elements
       
-      autoY += prevElement.height + (prevElement.properties.spacingAfter || 0)
+      // Use actual height or auto-height default (in mm)
+      const prevHeight = prevElement.height === -1 ? 20 : prevElement.height
+      autoY += prevHeight + (prevElement.properties.spacingAfter || 0)
     }
     
     if (element.x === -1) x = autoX
     if (element.y === -1) y = autoY
   }
   
+  // Calculate dimensions with auto-sizing support
+  let width = element.width
+  let height = element.height
+  
+  // Auto-width: use full available width minus margins
+  if (element.width === -1) {
+    const pageWidthMm = basePageWidth / 2.5
+    const marginLeftMm = (props.template?.margins?.left || 15)
+    const marginRightMm = (props.template?.margins?.right || 15)
+    width = pageWidthMm - marginLeftMm - marginRightMm
+  }
+  
+  // Auto-height: use content-based height (minimum for visibility)
+  if (element.height === -1) {
+    height = element.type === 'line' ? 1 : 20
+  }
+  
   const baseStyle: Record<string, any> = {
-    left: `${x * scale}px`,
-    top: `${y * scale}px`,
-    width: `${element.width * scale}px`,
-    height: element.type === 'line' ? `${(element.properties.thickness || 1) * scale}px` : `${element.height * scale}px`,
+    left: `${x * 2.5 * scale}px`,
+    top: `${y * 2.5 * scale}px`,
+    width: `${width * 2.5 * scale}px`,
+    height: element.type === 'line' ? `${(element.properties.thickness || 1) * 2.5 * scale}px` : `${height * 2.5 * scale}px`,
   }
   
   // Apply element-specific properties
@@ -341,6 +362,95 @@ const getElementStyle = (element: TemplateElement) => {
   }
   
   return baseStyle
+}
+
+// Helper functions for table preview
+const getTableHeaderStyle = (element: TemplateElement, column: any) => {
+  const scale = zoom.value / 100
+  const style: Record<string, any> = {
+    textAlign: column.align === 'C' ? 'center' : column.align === 'R' ? 'right' : 'left',
+    border: element.properties.border ? '1px solid #333' : 'none',
+    padding: `${4 * scale}px ${8 * scale}px`
+  }
+  
+  // Set width - auto width (-1) means flex to fill available space
+  if (column.width === -1) {
+    style.width = 'auto'
+  } else {
+    style.width = `${column.width * 2.5 * scale}px`
+  }
+  
+  // Apply header style
+  if (element.properties.headerStyle && props.styles) {
+    const headerStyle = props.styles.find((s: Style) => s.name === element.properties.headerStyle)
+    if (headerStyle) {
+      if (headerStyle.fontFamily) style.fontFamily = headerStyle.fontFamily
+      if (headerStyle.fontSize) style.fontSize = `${headerStyle.fontSize * scale}px`
+      if (headerStyle.fontStyle?.includes('B')) style.fontWeight = 'bold'
+      if (headerStyle.fontStyle?.includes('I')) style.fontStyle = 'italic'
+      if (headerStyle.textColor) style.color = headerStyle.textColor
+      if (headerStyle.fillColor) style.background = headerStyle.fillColor
+    }
+  }
+  
+  return style
+}
+
+const getTableRowStyle = (element: TemplateElement, rowIndex: number) => {
+  const style: Record<string, any> = {}
+  
+  // Apply alternate row color
+  if (element.properties.alternateRowColor && rowIndex % 2 === 0) {
+    const color = element.properties.alternateRowColor
+    style.background = `rgb(${color.r}, ${color.g}, ${color.b})`
+  }
+  
+  return style
+}
+
+const getTableCellStyle = (element: TemplateElement, column: any) => {
+  const scale = zoom.value / 100
+  const style: Record<string, any> = {
+    textAlign: column.align === 'C' ? 'center' : column.align === 'R' ? 'right' : 'left',
+    border: element.properties.border ? '1px solid #333' : 'none',
+    padding: `${4 * scale}px ${8 * scale}px`
+  }
+  
+  // Set width - auto width (-1) means flex to fill available space
+  if (column.width === -1) {
+    style.width = 'auto'
+  } else {
+    style.width = `${column.width * 2.5 * scale}px`
+  }
+  
+  // Apply cell style
+  if (element.properties.cellStyle && props.styles) {
+    const cellStyle = props.styles.find((s: Style) => s.name === element.properties.cellStyle)
+    if (cellStyle) {
+      if (cellStyle.fontFamily) style.fontFamily = cellStyle.fontFamily
+      if (cellStyle.fontSize) style.fontSize = `${cellStyle.fontSize * scale}px`
+      if (cellStyle.fontStyle?.includes('B')) style.fontWeight = 'bold'
+      if (cellStyle.fontStyle?.includes('I')) style.fontStyle = 'italic'
+      if (cellStyle.textColor) style.color = cellStyle.textColor
+    }
+  }
+  
+  return style
+}
+
+const getSampleData = (column: any, rowIndex: number) => {
+  // Generate sample data based on column format
+  if (column.format === 'currency') {
+    return `$${(100 + rowIndex * 50).toFixed(2)}`
+  } else if (column.format === 'number') {
+    return (rowIndex + 1) * 10
+  } else if (column.format === 'date') {
+    const date = new Date()
+    date.setDate(date.getDate() + rowIndex)
+    return date.toLocaleDateString()
+  } else {
+    return `${column.field || 'data'} ${rowIndex + 1}`
+  }
 }
 
 const getElementContent = (element: TemplateElement): string => {
@@ -452,6 +562,34 @@ onUnmounted(() => {
                 <span class="key" :style="{ minWidth: `${(element.properties.keyWidth || 40) * (zoom / 100)}px` }">Key:</span>
                 <span class="value">Value</span>
               </div>
+            </div>
+          </template>
+          <template v-else-if="element.type === 'table'">
+            <div class="table-preview" style="width: 100%">
+              <table class="preview-table" :style="{ borderCollapse: element.properties.border ? 'collapse' : 'separate' }">
+                <thead v-if="element.properties.columns && element.properties.columns.length">
+                  <tr>
+                    <th 
+                      v-for="(col, idx) in element.properties.columns" 
+                      :key="idx"
+                      :style="getTableHeaderStyle(element, col)"
+                    >
+                      {{ col.header || 'Column' }}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="rowIdx in 3" :key="rowIdx" :style="getTableRowStyle(element, rowIdx - 1)">
+                    <td 
+                      v-for="(col, idx) in element.properties.columns" 
+                      :key="idx"
+                      :style="getTableCellStyle(element, col)"
+                    >
+                      {{ getSampleData(col, rowIdx - 1) }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </template>
           <template v-else-if="element.type === 'text'">
@@ -723,6 +861,36 @@ onUnmounted(() => {
 
 .value {
   flex: 1;
+}
+
+.table-preview {
+  padding: 2px;
+  overflow: auto;
+  width: 100%;
+}
+
+.preview-table {
+  width: 100%;
+  font-size: 11px;
+  border-spacing: 0;
+  table-layout: auto;
+}
+
+.preview-table th,
+.preview-table td {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 0;
+}
+
+.preview-table th {
+  font-weight: 600;
+  background: #e8e8e8;
+}
+
+.preview-table td {
+  background: white;
 }
 
 .context-menu {

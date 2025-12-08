@@ -14,6 +14,7 @@ import {
 
 const props = defineProps<{
   element: TemplateElement | null
+  template: any
   styles: Style[]
 }>()
 
@@ -61,7 +62,7 @@ const elementLabel = computed(() => {
       </div>
       
       <!-- Position & Size -->
-      <PositionSizeProperties :element="element" @update="updatePosition" />
+      <PositionSizeProperties :element="element" :template="template" @update="updatePosition" />
       
       <!-- Text Properties -->
       <TextProperties v-if="element.type === 'text'" :element="element" :styles="styles" @update="updateProperty" />
