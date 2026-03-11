@@ -25,7 +25,11 @@ const getIcon = (icon: string): string => {
     'list': '📋',
     'list-check': '✅',
     'square': '⬜',
-    'minus': '➖'
+    'minus': '➖',
+    'columns': '☰',
+    'grid': '⊞',
+    'arrow-down-up': '↕️',
+    'scissors': '✂️'
   }
   return icons[icon] || '📦'
 }

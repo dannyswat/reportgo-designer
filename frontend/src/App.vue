@@ -15,8 +15,16 @@ import { NewTemplate, GetElementTypes } from '../wailsjs/go/main/Designer'
 import { fromBackendTemplate, fromElementTypes } from './templateAdapters'
 import type { ElementType, FontDefinition, Style, StaticRegion, TemplateData, TemplateDocument, TemplateElement, TemplateMetadata, Section } from './types'
 
+interface RowGridChildSelection {
+  kind: 'rowgrid-child'
+  rowgridId: string
+  colIndex: number
+  childIndex: number
+}
+
 const template = ref<TemplateData | null>(null)
 const selectedElement = ref<TemplateElement | null>(null)
+const nestedSelection = ref<RowGridChildSelection | null>(null)
 const elementTypes = ref<ElementType[]>([])
 const currentFilename = ref('')
 const activeSectionIndex = ref(0)
@@ -49,6 +57,7 @@ onMounted(async () => {
 const handleNewTemplate = async () => {
   template.value = fromBackendTemplate(await NewTemplate())
   selectedElement.value = null
+  nestedSelection.value = null
   currentFilename.value = ''
   activeSectionIndex.value = 0
 }
@@ -56,6 +65,7 @@ const handleNewTemplate = async () => {
 const handleOpenTemplate = (openedTemplate: TemplateData) => {
   template.value = openedTemplate
   selectedElement.value = null
+  nestedSelection.value = null
   activeSectionIndex.value = 0
 }
 
@@ -63,21 +73,62 @@ const handleUpdateFilename = (filename: string) => {
   currentFilename.value = filename
 }
 
-const handleAddElement = (type: string, x?: number, y?: number) => {
-  if (!template.value || !activeSection.value) return
-  
-  const newElement: TemplateElement = {
-    id: `elem_${Date.now()}`,
+const createElement = (type: string, options?: { x?: number; y?: number; nested?: boolean }): TemplateElement => {
+  const nested = options?.nested ?? false
+  const defaultAuto = nested || type === 'spacer' || type === 'pageBreak' || type === 'row' || type === 'rowgrid'
+
+  return {
+    id: `elem_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     type,
-    x: x !== undefined ? x : type === 'spacer' || type === 'pageBreak' || type === 'row' || type === 'rowgrid' ? -1 : 50,
-    y: y !== undefined ? y : type === 'spacer' || type === 'pageBreak' || type === 'row' || type === 'rowgrid' ? -1 : 50,
-    width: type === 'line' ? 100 : type === 'spacer' || type === 'pageBreak' || type === 'row' || type === 'rowgrid' ? -1 : 80,
-    height: type === 'line' ? 1 : type === 'spacer' ? 10 : type === 'pageBreak' ? 5 : type === 'row' || type === 'rowgrid' ? -1 : 30,
+    x: options?.x !== undefined ? options.x : defaultAuto ? -1 : 50,
+    y: options?.y !== undefined ? options.y : defaultAuto ? -1 : 50,
+    width: type === 'line' ? 100 : defaultAuto ? -1 : 80,
+    height: type === 'line' ? 1 : type === 'spacer' ? 10 : type === 'pageBreak' ? 5 : defaultAuto ? -1 : 30,
     properties: getDefaultProperties(type)
   }
-  
+}
+
+const handleAddElement = (type: string, x?: number, y?: number) => {
+  if (!template.value || !activeSection.value) return
+
+  const newElement = createElement(type, { x, y })
   activeSection.value.elements.push(newElement)
+  nestedSelection.value = null
   selectedElement.value = newElement
+}
+
+const handleAddRowGridElement = (rowgridId: string, colIndex: number, type: string) => {
+  if (!activeSection.value) return
+
+  const rowgridIndex = activeSection.value.elements.findIndex((element) => element.id === rowgridId && element.type === 'rowgrid')
+  if (rowgridIndex === -1) return
+
+  const rowgrid = activeSection.value.elements[rowgridIndex]
+  const currentColumns = Array.isArray(rowgrid.properties.columns) ? [...rowgrid.properties.columns] : []
+  const columnCount = Math.max(Number(rowgrid.properties.columnCount) || 0, colIndex + 1, currentColumns.length, 1)
+  const normalizedColumns = Array.from({ length: columnCount }, (_, index) => {
+    const existing = currentColumns[index] as { elements?: TemplateElement[] } | undefined
+    return {
+      elements: existing?.elements ? [...existing.elements] : []
+    }
+  })
+
+  normalizedColumns[colIndex].elements.push(createElement(type, { nested: true }))
+
+  const updatedRowGrid: TemplateElement = {
+    ...rowgrid,
+    properties: {
+      ...rowgrid.properties,
+      columnCount,
+      columns: normalizedColumns
+    }
+  }
+
+  activeSection.value.elements[rowgridIndex] = updatedRowGrid
+  nestedSelection.value = null
+  if (selectedElement.value?.id === rowgridId) {
+    selectedElement.value = updatedRowGrid
+  }
 }
 
 const getDefaultProperties = (type: string): Record<string, any> => {
@@ -118,11 +169,62 @@ const getDefaultProperties = (type: string): Record<string, any> => {
 }
 
 const handleSelectElement = (element: TemplateElement | null) => {
+  nestedSelection.value = null
   selectedElement.value = element
+}
+
+const handleSelectRowGridChild = (rowgridId: string, colIndex: number, childIndex: number) => {
+  if (!activeSection.value) return
+
+  const rowgrid = activeSection.value.elements.find((element) => element.id === rowgridId && element.type === 'rowgrid')
+  if (!rowgrid) return
+
+  const columns = Array.isArray(rowgrid.properties.columns)
+    ? (rowgrid.properties.columns as Array<{ elements?: TemplateElement[] }>)
+    : []
+  const child = columns[colIndex]?.elements?.[childIndex] ?? null
+
+  nestedSelection.value = child ? { kind: 'rowgrid-child', rowgridId, colIndex, childIndex } : null
+  selectedElement.value = child
 }
 
 const handleUpdateElement = (updates: Partial<TemplateElement>) => {
   if (!selectedElement.value || !activeSection.value) return
+
+  if (nestedSelection.value?.kind === 'rowgrid-child') {
+    const selection = nestedSelection.value
+    const rowgridIndex = activeSection.value.elements.findIndex((element) => element.id === selection.rowgridId && element.type === 'rowgrid')
+    if (rowgridIndex === -1) return
+
+    const rowgrid = activeSection.value.elements[rowgridIndex]
+    const columns = Array.isArray(rowgrid.properties.columns)
+      ? [...(rowgrid.properties.columns as Array<{ elements: TemplateElement[] }>)]
+      : []
+    const column = columns[selection.colIndex]
+    if (!column || !column.elements[selection.childIndex]) return
+
+    const nextElements = [...column.elements]
+    nextElements[selection.childIndex] = {
+      ...nextElements[selection.childIndex],
+      ...updates
+    }
+    columns[selection.colIndex] = {
+      ...column,
+      elements: nextElements
+    }
+
+    const updatedRowGrid: TemplateElement = {
+      ...rowgrid,
+      properties: {
+        ...rowgrid.properties,
+        columns
+      }
+    }
+
+    activeSection.value.elements[rowgridIndex] = updatedRowGrid
+    selectedElement.value = nextElements[selection.childIndex]
+    return
+  }
   
   const section = activeSection.value
   const index = section.elements.findIndex(e => e.id === selectedElement.value?.id)
@@ -134,6 +236,36 @@ const handleUpdateElement = (updates: Partial<TemplateElement>) => {
 
 const handleDeleteElement = () => {
   if (!selectedElement.value || !activeSection.value) return
+
+  if (nestedSelection.value?.kind === 'rowgrid-child') {
+    const selection = nestedSelection.value
+    const rowgridIndex = activeSection.value.elements.findIndex((element) => element.id === selection.rowgridId && element.type === 'rowgrid')
+    if (rowgridIndex === -1) return
+
+    const rowgrid = activeSection.value.elements[rowgridIndex]
+    const columns = Array.isArray(rowgrid.properties.columns)
+      ? [...(rowgrid.properties.columns as Array<{ elements: TemplateElement[] }>)]
+      : []
+    const column = columns[selection.colIndex]
+    if (!column) return
+
+    columns[selection.colIndex] = {
+      ...column,
+      elements: column.elements.filter((_, index) => index !== selection.childIndex)
+    }
+
+    activeSection.value.elements[rowgridIndex] = {
+      ...rowgrid,
+      properties: {
+        ...rowgrid.properties,
+        columns
+      }
+    }
+
+    nestedSelection.value = null
+    selectedElement.value = null
+    return
+  }
   
   const section = activeSection.value
   const index = section.elements.findIndex(e => e.id === selectedElement.value?.id)
@@ -189,6 +321,7 @@ const handleAddSection = () => {
 const handleDeleteSection = (index: number) => {
   if (!template.value || template.value.sections.length <= 1) return
   template.value.sections.splice(index, 1)
+  nestedSelection.value = null
   selectedElement.value = null
   if (activeSectionIndex.value >= template.value.sections.length) {
     activeSectionIndex.value = template.value.sections.length - 1
@@ -253,13 +386,16 @@ const handleUpdateSection = (section: Section) => {
         :styles="template?.styles || []"
         :activeSectionIndex="activeSectionIndex"
         @select-element="handleSelectElement"
+          @select-rowgrid-element="handleSelectRowGridChild"
         @update-element="handleUpdateElement"
         @add-element="handleAddElement"
+        @add-rowgrid-element="handleAddRowGridElement"
       />
       <PropertyPanel 
         :element="selectedElement"
         :template="template"
         :styles="template?.styles || []"
+        :showPositionSize="!nestedSelection"
         @update="handleUpdateElement"
         @delete="handleDeleteElement"
       />

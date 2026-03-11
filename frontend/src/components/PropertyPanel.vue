@@ -20,6 +20,7 @@ const props = defineProps<{
   element: TemplateElement | null
   template: TemplateData | null
   styles: Style[]
+  showPositionSize?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -70,7 +71,7 @@ const elementLabel = computed(() => {
       </div>
       
       <!-- Position & Size -->
-      <PositionSizeProperties :element="element" :template="template" @update="updatePosition" />
+      <PositionSizeProperties v-if="showPositionSize !== false" :element="element" :template="template" @update="updatePosition" />
       
       <!-- Text Properties -->
       <TextProperties v-if="element.type === 'text'" :element="element" :styles="styles" @update="updateProperty" />

@@ -2,6 +2,10 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import type { KeyValueItem, RGBColor, Style, TableColumn, TemplateData, TemplateElement } from '../types'
 
+interface RowGridColumn {
+  elements: TemplateElement[]
+}
+
 const props = defineProps<{
   template: TemplateData | null
   selectedElement: TemplateElement | null
@@ -11,13 +15,16 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'select-element': [element: TemplateElement | null]
+  'select-rowgrid-element': [rowgridId: string, colIndex: number, childIndex: number]
   'update-element': [updates: Partial<TemplateElement>]
   'add-element': [type: string, x: number, y: number]
+  'add-rowgrid-element': [rowgridId: string, colIndex: number, type: string]
 }>()
 
 const canvasRef = ref<HTMLElement | null>(null)
 const isDragging = ref(false)
 const isResizing = ref(false)
+const resizeAxis = ref<'horizontal' | 'vertical' | null>(null)
 const dragOffset = ref({ x: 0, y: 0 })
 const resizeStartSize = ref({ width: 0, height: 0 })
 const resizeStartPos = ref({ x: 0, y: 0 })
@@ -46,6 +53,16 @@ const margins = computed(() => {
 const pageWidth = computed(() => basePageWidth * (zoom.value / 100))
 const pageHeight = computed(() => basePageHeight * (zoom.value / 100))
 
+const headerRegion = computed(() => {
+  if (!props.template?.header?.enabled) return null
+  return props.template.header
+})
+
+const footerRegion = computed(() => {
+  if (!props.template?.footer?.enabled) return null
+  return props.template.footer
+})
+
 const marginGuideStyle = computed(() => ({
   top: `${margins.value.top}px`,
   right: `${margins.value.right}px`,
@@ -55,7 +72,8 @@ const marginGuideStyle = computed(() => ({
 
 const snapValue = (value: number): number => {
   if (!snapToGrid.value) return value
-  return Math.round(value / gridSize.value) * gridSize.value
+  const gridSizeMm = gridSize.value / 2.5
+  return Math.round(value / gridSizeMm) * gridSizeMm
 }
 
 const zoomIn = () => {
@@ -144,6 +162,11 @@ const handleElementClick = (event: MouseEvent, element: TemplateElement) => {
   emit('select-element', element)
 }
 
+const handleRowGridChildClick = (event: MouseEvent, rowgridId: string, colIndex: number, childIndex: number) => {
+  event.stopPropagation()
+  emit('select-rowgrid-element', rowgridId, colIndex, childIndex)
+}
+
 const handleMouseDown = (event: MouseEvent, element: TemplateElement) => {
   // Don't start drag if clicking on resize handle
   if ((event.target as HTMLElement).classList.contains('handle')) {
@@ -158,8 +181,8 @@ const handleMouseDown = (event: MouseEvent, element: TemplateElement) => {
   const canvasRect = canvasRef.value!.getBoundingClientRect()
   const scale = zoom.value / 100
   dragOffset.value = {
-    x: (event.clientX - canvasRect.left) / scale - element.x,
-    y: (event.clientY - canvasRect.top) / scale - element.y
+    x: (event.clientX - canvasRect.left) / (scale * 2.5) - element.x,
+    y: (event.clientY - canvasRect.top) / (scale * 2.5) - element.y
   }
   
   document.addEventListener('mousemove', handleMouseMove)
@@ -173,47 +196,54 @@ const handleMouseMove = (event: MouseEvent) => {
   const scale = zoom.value / 100
   
   if (isDragging.value) {
-    const x = (event.clientX - canvasRect.left) / scale - dragOffset.value.x
-    const y = (event.clientY - canvasRect.top) / scale - dragOffset.value.y
+    const x = (event.clientX - canvasRect.left) / (scale * 2.5) - dragOffset.value.x
+    const y = (event.clientY - canvasRect.top) / (scale * 2.5) - dragOffset.value.y
     
     const snappedX = snapValue(x)
     const snappedY = snapValue(y)
     
+    const pageWidthMm = basePageWidth / 2.5
+    const pageHeightMm = basePageHeight / 2.5
     emit('update-element', {
-      x: Math.max(0, Math.min(snappedX, basePageWidth - props.selectedElement.width)),
-      y: Math.max(0, Math.min(snappedY, basePageHeight - props.selectedElement.height))
+      x: Math.max(0, Math.min(snappedX, pageWidthMm - props.selectedElement.width)),
+      y: Math.max(0, Math.min(snappedY, pageHeightMm - props.selectedElement.height))
     })
   } else if (isResizing.value) {
-    const deltaX = (event.clientX - resizeStartPos.value.x) / scale
-    const deltaY = (event.clientY - resizeStartPos.value.y) / scale
-    
-    const newWidth = Math.max(20, resizeStartSize.value.width + deltaX)
-    const newHeight = Math.max(10, resizeStartSize.value.height + deltaY)
-    
-    const snappedWidth = snapValue(newWidth)
-    const snappedHeight = snapValue(newHeight)
-    
-    emit('update-element', {
-      width: Math.min(snappedWidth, basePageWidth - props.selectedElement.x),
-      height: Math.min(snappedHeight, basePageHeight - props.selectedElement.y)
-    })
+    const deltaX = (event.clientX - resizeStartPos.value.x) / (scale * 2.5)
+    const deltaY = (event.clientY - resizeStartPos.value.y) / (scale * 2.5)
+
+    if (resizeAxis.value === 'horizontal') {
+      const newWidth = Math.max(8, resizeStartSize.value.width + deltaX)
+      const snappedWidth = snapValue(newWidth)
+      emit('update-element', {
+        width: Math.min(snappedWidth, basePageWidth / 2.5 - props.selectedElement.x)
+      })
+    } else if (resizeAxis.value === 'vertical') {
+      const newHeight = Math.max(4, resizeStartSize.value.height + deltaY)
+      const snappedHeight = snapValue(newHeight)
+      emit('update-element', {
+        height: Math.min(snappedHeight, basePageHeight / 2.5 - props.selectedElement.y)
+      })
+    }
   }
 }
 
 const handleMouseUp = () => {
   isDragging.value = false
   isResizing.value = false
+  resizeAxis.value = null
   document.removeEventListener('mousemove', handleMouseMove)
   document.removeEventListener('mouseup', handleMouseUp)
 }
 
-const handleResizeStart = (event: MouseEvent) => {
+const handleResizeStart = (event: MouseEvent, axis: 'horizontal' | 'vertical') => {
   event.preventDefault()
   event.stopPropagation()
   
   if (!props.selectedElement) return
   
   isResizing.value = true
+  resizeAxis.value = axis
   resizeStartSize.value = {
     width: props.selectedElement.width,
     height: props.selectedElement.height
@@ -233,14 +263,27 @@ const handleDrop = (event: DragEvent) => {
   if (type && canvasRef.value) {
     const rect = canvasRef.value.getBoundingClientRect()
     const scale = zoom.value / 100
-    const x = snapValue((event.clientX - rect.left) / scale)
-    const y = snapValue((event.clientY - rect.top) / scale)
+    const x = snapValue((event.clientX - rect.left) / (scale * 2.5))
+    const y = snapValue((event.clientY - rect.top) / (scale * 2.5))
     emit('add-element', type, x, y)
   }
 }
 
 const handleDragOver = (event: DragEvent) => {
   event.preventDefault()
+}
+
+const handleRowGridColumnDrop = (event: DragEvent, rowgrid: TemplateElement, colIndex: number) => {
+  event.preventDefault()
+  event.stopPropagation()
+  const type = event.dataTransfer?.getData('elementType')
+  if (!type) return
+  emit('add-rowgrid-element', rowgrid.id, colIndex, type)
+}
+
+const handleRowGridColumnDragOver = (event: DragEvent) => {
+  event.preventDefault()
+  event.stopPropagation()
 }
 
 const getElementStyle = (element: TemplateElement) => {
@@ -354,6 +397,65 @@ const getElementStyle = (element: TemplateElement) => {
   }
   
   return baseStyle
+}
+
+const getStaticRegionStyle = (position: 'header' | 'footer', heightMm: number) => {
+  const scale = zoom.value / 100
+  const top = position === 'header' ? 0 : basePageHeight - (heightMm * 2.5)
+
+  return {
+    left: '0px',
+    top: `${top * scale}px`,
+    width: `${basePageWidth * scale}px`,
+    height: `${heightMm * 2.5 * scale}px`
+  }
+}
+
+const getStaticRegionElementStyle = (element: TemplateElement) => {
+  const scale = zoom.value / 100
+  const baseStyle: Record<string, any> = {
+    left: `${element.x * 2.5 * scale}px`,
+    top: `${element.y * 2.5 * scale}px`,
+    width: `${Math.max(element.width, 10) * 2.5 * scale}px`,
+    height: element.type === 'line'
+      ? `${Math.max((element.properties.thickness || 0.5) * 2.5 * scale, 2)}px`
+      : `${Math.max(element.height, 4) * 2.5 * scale}px`
+  }
+
+  if (element.type === 'text') {
+    const styleName = element.properties.style
+    const style = props.styles?.find(s => s.name === styleName)
+    if (style) {
+      baseStyle.fontFamily = style.fontFamily || 'Arial'
+      baseStyle.fontSize = `${(style.fontSize || 10) * scale}pt`
+      baseStyle.fontWeight = style.fontStyle?.includes('B') ? 'bold' : 'normal'
+      baseStyle.fontStyle = style.fontStyle?.includes('I') ? 'italic' : 'normal'
+      baseStyle.color = style.textColor || '#000000'
+      baseStyle.backgroundColor = style.fillColor || 'transparent'
+    }
+    baseStyle.textAlign = element.properties.align === 'C' ? 'center' : element.properties.align === 'R' ? 'right' : 'left'
+    baseStyle.border = '1px dashed rgba(96, 165, 250, 0.45)'
+  } else if (element.type === 'image') {
+    baseStyle.border = '1px dashed rgba(74, 222, 128, 0.6)'
+    if (element.properties.path) {
+      baseStyle.backgroundImage = `url(${element.properties.path})`
+      baseStyle.backgroundSize = 'contain'
+      baseStyle.backgroundRepeat = 'no-repeat'
+      baseStyle.backgroundPosition = 'center'
+    } else {
+      baseStyle.background = 'rgba(220, 252, 231, 0.8)'
+    }
+  } else if (element.type === 'line') {
+    baseStyle.background = element.properties.color || '#111827'
+  }
+
+  return baseStyle
+}
+
+const getStaticRegionElementLabel = (element: TemplateElement) => {
+  if (element.type === 'text') return element.properties.content || 'Text'
+  if (element.type === 'image') return element.properties.path ? '' : '🖼️ Image'
+  return ''
 }
 
 // Helper functions for table preview
@@ -487,6 +589,98 @@ const getValueAlign = (element: TemplateElement): 'left' | 'center' | 'right' =>
   return 'left'
 }
 
+const getTextPreviewStyle = (element: TemplateElement): Record<string, any> => {
+  const scale = zoom.value / 100
+  const style: Record<string, any> = {
+    color: '#333',
+    lineHeight: 1.2
+  }
+
+  const styleName = element.properties.style
+  const resolvedStyle = props.styles?.find(s => s.name === styleName)
+
+  if (resolvedStyle) {
+    style.fontFamily = resolvedStyle.fontFamily || 'Arial'
+    style.fontSize = `${(resolvedStyle.fontSize || 10) * scale}pt`
+    style.fontWeight = resolvedStyle.fontStyle?.includes('B') ? 'bold' : 'normal'
+    style.fontStyle = resolvedStyle.fontStyle?.includes('I') ? 'italic' : 'normal'
+    style.color = resolvedStyle.textColor || '#000000'
+    style.backgroundColor = resolvedStyle.fillColor || 'transparent'
+    style.lineHeight = resolvedStyle.lineHeight || 1.2
+    style.textAlign = resolvedStyle.align === 'C' ? 'center' : resolvedStyle.align === 'R' ? 'right' : 'left'
+  }
+
+  if (element.properties.align) {
+    style.textAlign = element.properties.align === 'C' ? 'center' : element.properties.align === 'R' ? 'right' : 'left'
+  }
+
+  return style
+}
+
+const getRowGridColumns = (element: TemplateElement): RowGridColumn[] => {
+  const configured = Array.isArray(element.properties.columns)
+    ? (element.properties.columns as RowGridColumn[])
+    : []
+  const count = Math.max(Number(element.properties.columnCount) || 0, configured.length, 1)
+  return Array.from({ length: count }, (_, index) => configured[index] ?? { elements: [] })
+}
+
+const getNestedPreviewBaseStyle = (element: TemplateElement): Record<string, any> => {
+  const scale = zoom.value / 100
+  return {
+    width: element.width > 0 ? `${element.width * 2.5 * scale}px` : '100%',
+    maxWidth: '100%',
+    marginBottom: `${(element.properties.spacingAfter || 0) * 2.5 * scale}px`
+  }
+}
+
+const getNestedTextStyle = (element: TemplateElement): Record<string, any> => {
+  return {
+    ...getNestedPreviewBaseStyle(element),
+    ...getTextPreviewStyle(element),
+    whiteSpace: element.properties.wrap ? 'pre-wrap' : 'normal',
+    wordBreak: 'break-word'
+  }
+}
+
+const getNestedImageStyle = (element: TemplateElement): Record<string, any> => {
+  const scale = zoom.value / 100
+  const style: Record<string, any> = {
+    ...getNestedPreviewBaseStyle(element),
+    height: element.height > 0 ? `${element.height * 2.5 * scale}px` : `${32 * scale}px`,
+    minHeight: `${24 * scale}px`
+  }
+
+  if (element.properties.path) {
+    style.backgroundImage = `url(${element.properties.path})`
+    style.backgroundSize = 'contain'
+    style.backgroundRepeat = 'no-repeat'
+    style.backgroundPosition = element.properties.align === 'C' ? 'center' : element.properties.align === 'R' ? 'right center' : 'left center'
+  }
+
+  return style
+}
+
+const getNestedLineStyle = (element: TemplateElement): Record<string, any> => {
+  const scale = zoom.value / 100
+  return {
+    ...getNestedPreviewBaseStyle(element),
+    height: `${Math.max((element.properties.thickness || 1) * 2.5 * scale, 1)}px`,
+    backgroundColor: element.properties.color || '#000000'
+  }
+}
+
+const getNestedRectangleStyle = (element: TemplateElement): Record<string, any> => {
+  const scale = zoom.value / 100
+  return {
+    ...getNestedPreviewBaseStyle(element),
+    height: element.height > 0 ? `${element.height * 2.5 * scale}px` : `${20 * scale}px`,
+    backgroundColor: element.properties.fillColor || '#ffffff',
+    border: `${Math.max((element.properties.borderWidth || 1) * scale, 1)}px solid ${element.properties.borderColor || '#000000'}`,
+    borderRadius: `${(element.properties.radius || 0) * 2.5 * scale}px`
+  }
+}
+
 const showLineExportWarning = (element: TemplateElement): boolean => {
   return element.type === 'line' && (
     (element.properties.lineStyle && element.properties.lineStyle !== 'solid') ||
@@ -546,6 +740,40 @@ onUnmounted(() => {
       >
         <!-- Page margins indicator -->
         <div class="margins" :style="marginGuideStyle"></div>
+
+        <div
+          v-if="headerRegion"
+          class="static-region static-region-header"
+          :style="getStaticRegionStyle('header', headerRegion.height)"
+        >
+          <div class="static-region-label">Header</div>
+          <div
+            v-for="element in headerRegion.elements"
+            :key="element.id"
+            class="static-region-element"
+            :class="`static-region-element-${element.type}`"
+            :style="getStaticRegionElementStyle(element)"
+          >
+            {{ getStaticRegionElementLabel(element) }}
+          </div>
+        </div>
+
+        <div
+          v-if="footerRegion"
+          class="static-region static-region-footer"
+          :style="getStaticRegionStyle('footer', footerRegion.height)"
+        >
+          <div class="static-region-label">Footer</div>
+          <div
+            v-for="element in footerRegion.elements"
+            :key="element.id"
+            class="static-region-element"
+            :class="`static-region-element-${element.type}`"
+            :style="getStaticRegionElementStyle(element)"
+          >
+            {{ getStaticRegionElementLabel(element) }}
+          </div>
+        </div>
         
         <!-- Elements -->
         <div
@@ -644,14 +872,86 @@ onUnmounted(() => {
           </template>
           <template v-else-if="element.type === 'rowgrid'">
             <div class="rowgrid-preview">
-              <div class="flow-label">⊞ Grid ({{ element.properties.columnCount || 2 }} cols)</div>
-              <div class="grid-cols" :style="{ gridTemplateColumns: `repeat(${element.properties.columnCount || 2}, 1fr)` }">
-                <div v-for="(col, ci) in (element.properties.columns || [])" :key="ci" class="grid-col">
-                  <div class="grid-col-header">Col {{ ci + 1 }}</div>
-                  <div v-for="(el, ei) in col.elements" :key="ei" class="grid-col-elem">
-                    {{ el.type === 'text' ? '📝' : el.type === 'image' ? '🖼️' : '📦' }}
-                  </div>
-                  <div v-if="!col.elements.length" class="empty-hint">—</div>
+              <div class="grid-cols" :style="{ gridTemplateColumns: `repeat(${getRowGridColumns(element).length}, 1fr)` }">
+                <div
+                  v-for="(col, ci) in getRowGridColumns(element)"
+                  :key="ci"
+                  class="grid-col"
+                  @dragover="handleRowGridColumnDragOver"
+                  @drop="handleRowGridColumnDrop($event, element, ci)"
+                >
+                  <template v-for="(el, ei) in col.elements" :key="ei">
+                    <div v-if="el.type === 'text'" class="rowgrid-nested-text" :style="getNestedTextStyle(el)">
+                      <div
+                        class="rowgrid-nested-selectable"
+                        :class="{ selected: selectedElement?.id === el.id }"
+                        @mousedown.stop
+                        @click="handleRowGridChildClick($event, element.id, ci, ei)"
+                      >
+                      {{ getElementContent(el) }}
+                      </div>
+                    </div>
+                    <div v-else-if="el.type === 'image'" class="rowgrid-nested-image" :style="getNestedImageStyle(el)" @mousedown.stop @click="handleRowGridChildClick($event, element.id, ci, ei)">
+                      <span v-if="!el.properties.path" class="rowgrid-nested-selectable" :class="{ selected: selectedElement?.id === el.id }">🖼️ Image</span>
+                    </div>
+                    <div v-else-if="el.type === 'line'" class="rowgrid-nested-line rowgrid-nested-selectable" :class="{ selected: selectedElement?.id === el.id }" :style="getNestedLineStyle(el)" @mousedown.stop @click="handleRowGridChildClick($event, element.id, ci, ei)"></div>
+                    <div v-else-if="el.type === 'rectangle'" class="rowgrid-nested-rectangle rowgrid-nested-selectable" :class="{ selected: selectedElement?.id === el.id }" :style="getNestedRectangleStyle(el)" @mousedown.stop @click="handleRowGridChildClick($event, element.id, ci, ei)"></div>
+                    <div v-else-if="el.type === 'list'" class="list-preview rowgrid-nested-list rowgrid-nested-selectable" :class="{ selected: selectedElement?.id === el.id }" :style="{ ...getNestedTextStyle(el), paddingLeft: `${(el.properties.indent || 10) * (zoom / 100)}px` }" @mousedown.stop @click="handleRowGridChildClick($event, element.id, ci, ei)">
+                      <div class="list-item">
+                        <span class="bullet">{{ el.properties.bullet || '•' }}</span>
+                        <span class="list-text">{{ getElementContent(el) }}</span>
+                      </div>
+                    </div>
+                    <div v-else-if="el.type === 'keyValueList'" class="kvlist-preview rowgrid-nested-kv rowgrid-nested-selectable" :class="{ selected: selectedElement?.id === el.id }" :style="getNestedTextStyle(el)" @mousedown.stop @click="handleRowGridChildClick($event, element.id, ci, ei)">
+                      <div v-if="getKeyValuePreviewItems(el).length === 0" class="kv-empty">&nbsp;</div>
+                      <div
+                        v-for="(item, index) in getKeyValuePreviewItems(el)"
+                        :key="index"
+                        class="kv-item"
+                        :style="{ gap: `${4 * (zoom / 100)}px` }"
+                      >
+                        <span class="key" :style="{ minWidth: `${(el.properties.keyWidth || 40) * (zoom / 100)}px` }">{{ item.key }}</span>
+                        <span
+                          class="value"
+                          :style="{
+                            textAlign: getValueAlign(el),
+                            minWidth: el.properties.valueWidth ? `${el.properties.valueWidth * (zoom / 100)}px` : '0'
+                          }"
+                        >
+                          {{ item.value }}
+                        </span>
+                      </div>
+                    </div>
+                    <div v-else-if="el.type === 'table'" class="table-preview rowgrid-nested-table rowgrid-nested-selectable" :class="{ selected: selectedElement?.id === el.id }" :style="getNestedPreviewBaseStyle(el)" @mousedown.stop @click="handleRowGridChildClick($event, element.id, ci, ei)">
+                      <table class="preview-table" :style="{ borderCollapse: el.properties.border ? 'collapse' : 'separate' }">
+                        <thead v-if="el.properties.columns && el.properties.columns.length">
+                          <tr>
+                            <th 
+                              v-for="(colDef, idx) in el.properties.columns" 
+                              :key="idx"
+                              :style="getTableHeaderStyle(el, colDef)"
+                            >
+                              {{ colDef.header || 'Column' }}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr v-for="rowIdx in 2" :key="rowIdx" :style="getTableRowStyle(el, rowIdx - 1)">
+                            <td 
+                              v-for="(colDef, idx) in el.properties.columns" 
+                              :key="idx"
+                              :style="getTableCellStyle(el, colDef)"
+                            >
+                              {{ getSampleData(colDef, rowIdx - 1) }}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                    <div v-else class="rowgrid-nested-generic rowgrid-nested-selectable" :class="{ selected: selectedElement?.id === el.id }" :style="getNestedPreviewBaseStyle(el)" @mousedown.stop @click="handleRowGridChildClick($event, element.id, ci, ei)">
+                      {{ getElementContent(el) }}
+                    </div>
+                  </template>
                 </div>
               </div>
             </div>
@@ -674,7 +974,8 @@ onUnmounted(() => {
           
           <!-- Resize handles -->
           <div v-if="selectedElement?.id === element.id && element.type !== 'line'" class="resize-handles">
-            <div class="handle handle-se" @mousedown="handleResizeStart"></div>
+            <div class="handle handle-e" @mousedown="handleResizeStart($event, 'horizontal')"></div>
+            <div class="handle handle-s" @mousedown="handleResizeStart($event, 'vertical')"></div>
           </div>
 
           <div v-if="showLineExportWarning(element)" class="export-warning-badge">
@@ -797,6 +1098,53 @@ onUnmounted(() => {
   position: absolute;
   border: 1px dashed #ccc;
   pointer-events: none;
+}
+
+.static-region {
+  position: absolute;
+  border-left: 3px solid rgba(59, 130, 246, 0.55);
+  background: rgba(239, 246, 255, 0.45);
+  pointer-events: none;
+}
+
+.static-region-footer {
+  border-left-color: rgba(16, 185, 129, 0.55);
+  background: rgba(236, 253, 245, 0.45);
+}
+
+.static-region-label {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #475569;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.static-region-element {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+  color: #1f2937;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.static-region-element-text {
+  background: rgba(219, 234, 254, 0.72);
+}
+
+.static-region-element-image {
+  background: rgba(220, 252, 231, 0.72);
 }
 
 .element {
@@ -927,9 +1275,21 @@ onUnmounted(() => {
 }
 
 .handle-se {
-  bottom: -4px;
+  display: none;
+}
+
+.handle-e {
+  top: 50%;
   right: -4px;
-  cursor: se-resize;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+.handle-s {
+  left: 50%;
+  bottom: -4px;
+  transform: translateX(-50%);
+  cursor: ns-resize;
 }
 
 .list-preview {
@@ -1077,37 +1437,56 @@ onUnmounted(() => {
 
 .rowgrid-preview {
   width: 100%;
-  padding: 4px;
+  height: 100%;
 }
 
 .grid-cols {
   display: grid;
   gap: 4px;
+  height: 100%;
 }
 
 .grid-col {
-  background: rgba(255,255,255,0.6);
-  border: 1px solid #ccc;
+  background: rgba(255,255,255,0.92);
+  border: 1px solid rgba(148, 163, 184, 0.45);
   border-radius: 3px;
   padding: 4px;
-  min-height: 20px;
+  min-height: 100%;
+  overflow: hidden;
 }
 
-.grid-col-header {
-  font-size: 9px;
-  font-weight: 600;
-  color: #888;
-  margin-bottom: 2px;
+.rowgrid-nested-text,
+.rowgrid-nested-image,
+.rowgrid-nested-line,
+.rowgrid-nested-rectangle,
+.rowgrid-nested-generic {
+  max-width: 100%;
 }
 
-.grid-col-elem {
-  font-size: 10px;
+.rowgrid-nested-selectable {
+  border-radius: 3px;
 }
 
-.empty-hint {
-  font-size: 10px;
-  color: #aaa;
-  font-style: italic;
+.rowgrid-nested-selectable.selected {
+  outline: 2px solid #0066cc;
+  outline-offset: 1px;
+}
+
+.rowgrid-nested-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(200, 255, 200, 0.18);
+}
+
+.rowgrid-nested-line {
+  min-width: 16px;
+}
+
+.rowgrid-nested-generic {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .spacer-preview {

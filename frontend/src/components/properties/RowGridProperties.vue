@@ -28,14 +28,18 @@ const columns = (): GridColumn[] => {
   return (props.element.properties.columns as GridColumn[]) || []
 }
 
-const addColumn = () => {
-  const list = [...columns(), { elements: [] }]
-  emit('update', 'columns', list)
+const setColumnCount = (count: number) => {
+  const safeCount = Math.max(1, Math.min(12, count))
+  const current = columns()
+  const next = Array.from({ length: safeCount }, (_, index) => current[index] || { elements: [] })
+  emit('update', 'columnCount', safeCount)
+  emit('update', 'columns', next)
 }
 
 const removeColumn = (index: number) => {
   const list = [...columns()]
   list.splice(index, 1)
+  emit('update', 'columnCount', Math.max(1, list.length))
   emit('update', 'columns', list)
 }
 
@@ -84,7 +88,7 @@ const updateColElement = (colIndex: number, elemIndex: number, key: string, valu
     <h4>Row Grid</h4>
     <div class="property-row">
       <label>Column Count</label>
-      <input type="number" :value="element.properties.columnCount || 2" @input="emit('update', 'columnCount', Number(($event.target as HTMLInputElement).value))" min="1" max="12" step="1">
+      <input type="number" :value="element.properties.columnCount || 2" @input="setColumnCount(Number(($event.target as HTMLInputElement).value))" min="1" max="12" step="1">
     </div>
     <div class="property-row">
       <label>Condition</label>
@@ -97,7 +101,7 @@ const updateColElement = (colIndex: number, elemIndex: number, key: string, valu
 
     <div class="children-header">
       <h4>Columns</h4>
-      <button class="small-btn" @click="addColumn">+ Column</button>
+      <span class="helper-text">Drag from the toolbox into any preview column, or add/edit here.</span>
     </div>
     <div v-if="columns().length === 0" class="empty-message">No columns. Add at least one column.</div>
     <div v-for="(col, colIndex) in columns()" :key="colIndex" class="col-card">
@@ -168,6 +172,13 @@ input:focus, select:focus {
   justify-content: space-between;
   margin-top: 8px;
   margin-bottom: 8px;
+  gap: 8px;
+}
+
+.helper-text {
+  font-size: 11px;
+  color: #888;
+  text-align: right;
 }
 
 .small-btn {
