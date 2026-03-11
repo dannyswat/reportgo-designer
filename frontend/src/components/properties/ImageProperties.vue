@@ -17,6 +17,22 @@ const emit = defineEmits<{
       <label>Path</label>
       <input type="text" :value="element.properties.path" @input="emit('update', 'path', ($event.target as HTMLInputElement).value)" placeholder="Image path">
     </div>
+    <div class="property-row">
+      <label>Align</label>
+      <select :value="element.properties.align || 'L'" @change="emit('update', 'align', ($event.target as HTMLSelectElement).value)">
+        <option value="L">Left</option>
+        <option value="C">Center</option>
+        <option value="R">Right</option>
+      </select>
+    </div>
+    <div class="property-row">
+      <label>Condition</label>
+      <input type="text" :value="element.properties.condition || ''" @input="emit('update', 'condition', ($event.target as HTMLInputElement).value)" placeholder="{{.ShowImage}}">
+    </div>
+    <div class="property-row">
+      <label>Spacing After (mm)</label>
+      <input type="number" :value="element.properties.spacingAfter || 0" @input="emit('update', 'spacingAfter', Number(($event.target as HTMLInputElement).value))" min="0" step="1">
+    </div>
   </div>
 </template>
 
@@ -50,14 +66,16 @@ label {
   color: #666;
 }
 
-input {
+input,
+select {
   padding: 6px 8px;
   border: 1px solid #ddd;
   border-radius: 4px;
   font-size: 13px;
 }
 
-input:focus {
+input:focus,
+select:focus {
   outline: none;
   border-color: #0066cc;
 }

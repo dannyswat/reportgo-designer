@@ -6,6 +6,14 @@ export function ExportToXML(arg1) {
   return window['go']['main']['Designer']['ExportToXML'](arg1);
 }
 
+export function ExportFileDialog(arg1) {
+  return window['go']['main']['Designer']['ExportFileDialog'](arg1);
+}
+
+export function ExportTemplateFile(arg1, arg2) {
+  return window['go']['main']['Designer']['ExportTemplateFile'](arg1, arg2);
+}
+
 export function GeneratePreview(arg1) {
   return window['go']['main']['Designer']['GeneratePreview'](arg1);
 }

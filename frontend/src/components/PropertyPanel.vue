@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { TemplateElement, Style } from '../types'
+import type { TemplateData, TemplateElement, Style } from '../types'
 import {
   PositionSizeProperties,
   TextProperties,
@@ -9,12 +9,16 @@ import {
   TableProperties,
   ListProperties,
   KeyValueListProperties,
-  LineProperties
+  LineProperties,
+  RowProperties,
+  RowGridProperties,
+  SpacerProperties,
+  PageBreakProperties
 } from './properties'
 
 const props = defineProps<{
   element: TemplateElement | null
-  template: any
+  template: TemplateData | null
   styles: Style[]
 }>()
 
@@ -47,7 +51,11 @@ const elementLabel = computed(() => {
     list: 'List Element',
     keyValueList: 'Key-Value List',
     rectangle: 'Rectangle',
-    line: 'Line'
+    line: 'Line',
+    row: 'Row',
+    rowgrid: 'Row Grid',
+    spacer: 'Spacer',
+    pageBreak: 'Page Break'
   }
   return labels[props.element.type] || props.element.type
 })
@@ -84,6 +92,18 @@ const elementLabel = computed(() => {
       
       <!-- Line Properties -->
       <LineProperties v-if="element.type === 'line'" :element="element" @update="updateProperty" />
+      
+      <!-- Row Properties -->
+      <RowProperties v-if="element.type === 'row'" :element="element" :styles="styles" @update="updateProperty" />
+      
+      <!-- Row Grid Properties -->
+      <RowGridProperties v-if="element.type === 'rowgrid'" :element="element" :styles="styles" @update="updateProperty" />
+      
+      <!-- Spacer Properties -->
+      <SpacerProperties v-if="element.type === 'spacer'" :element="element" @update="updateProperty" />
+      
+      <!-- Page Break Properties -->
+      <PageBreakProperties v-if="element.type === 'pageBreak'" :element="element" @update="updateProperty" />
       
     </template>
     <template v-else>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TemplateElement, Style } from '../../types'
+import type { RGBColor, TableColumn, TemplateElement, Style } from '../../types'
 
 const props = defineProps<{
   element: TemplateElement
@@ -18,7 +18,7 @@ if (!props.element.properties.columns) {
 }
 
 const addColumn = () => {
-  const columns = [...(props.element.properties.columns || [])]
+  const columns = [...((props.element.properties.columns as TableColumn[] | undefined) || [])]
   columns.push({
     header: `Column ${columns.length + 1}`,
     field: `field${columns.length + 1}`,
@@ -30,13 +30,13 @@ const addColumn = () => {
 }
 
 const removeColumn = (index: number) => {
-  const columns = [...(props.element.properties.columns || [])]
+  const columns = [...((props.element.properties.columns as TableColumn[] | undefined) || [])]
   columns.splice(index, 1)
   emit('update', 'columns', columns)
 }
 
-const updateColumn = (index: number, key: string, value: any) => {
-  const columns = [...(props.element.properties.columns || [])]
+const updateColumn = (index: number, key: keyof TableColumn, value: string | number) => {
+  const columns = [...((props.element.properties.columns as TableColumn[] | undefined) || [])]
   columns[index] = { ...columns[index], [key]: value }
   emit('update', 'columns', columns)
 }
@@ -50,7 +50,7 @@ const parseColor = (color: string) => {
   return { r, g, b }
 }
 
-const colorToHex = (color: any) => {
+const colorToHex = (color: RGBColor | null | undefined) => {
   if (!color) return ''
   const { r, g, b } = color
   return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`
@@ -75,6 +75,16 @@ const updateAlternateRowColor = (value: string) => {
           placeholder="{{.DataField}}"
         >
       </div>
+      <div class="property-row">
+        <label>Condition</label>
+        <input 
+          type="text" 
+          :value="element.properties.condition || ''" 
+          @input="emit('update', 'condition', ($event.target as HTMLInputElement).value)" 
+          placeholder="{{.ShowTable}}"
+        >
+      </div>
+      <div class="property-hint">Canvas preview uses sample rows only. Export uses the configured data source and column fields.</div>
     </div>
 
     <div class="section">
@@ -269,6 +279,12 @@ const updateAlternateRowColor = (value: string) => {
 label {
   font-size: 12px;
   color: #666;
+}
+
+.property-hint {
+  font-size: 11px;
+  color: #888;
+  margin-top: 2px;
 }
 
 .checkbox-label {

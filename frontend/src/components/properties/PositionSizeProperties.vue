@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
-import type { TemplateElement } from '../../types'
+import type { TemplateData, TemplateElement } from '../../types'
 
 const props = defineProps<{
   element: TemplateElement
-  template: any
+  template: TemplateData | null
 }>()
 
 const emit = defineEmits<{
@@ -21,8 +21,8 @@ const calculateFullWidth = () => {
   // A4 width in mm
   const pageWidth = 210
   // Get margins from template (default to 15mm if not set)
-  const leftMargin = props.template?.margins?.left || 15
-  const rightMargin = props.template?.margins?.right || 15
+  const leftMargin = props.template?.document?.margins?.left || 15
+  const rightMargin = props.template?.document?.margins?.right || 15
   return pageWidth - leftMargin - rightMargin
 }
 

@@ -4,7 +4,19 @@ import type { Style } from '../types'
 
 const props = defineProps<{
   styles: Style[]
+  fontFamilies?: string[]
 }>()
+
+const availableFontFamilies = computed(() => {
+  const builtIn = ['Arial', 'Helvetica', 'Times', 'Courier', 'Verdana', 'Georgia']
+  const custom = (props.fontFamilies || []).filter(f => !builtIn.includes(f))
+  return [...builtIn, ...custom]
+})
+
+const otherStyleNames = computed(() => {
+  if (!editingStyle.value) return props.styles.map(s => s.name)
+  return props.styles.filter(s => s.name !== editingStyle.value!.name).map(s => s.name)
+})
 
 const emit = defineEmits<{
   'update:styles': [styles: Style[]]
@@ -23,6 +35,7 @@ const selectedStyle = computed(() => {
 const startCreate = () => {
   editingStyle.value = {
     name: 'new-style',
+    extends: '',
     fontFamily: 'Arial',
     fontSize: 12,
     fontStyle: '',
@@ -149,14 +162,18 @@ const getPreviewStyle = (style: Style) => {
         </div>
         
         <div class="form-group">
+          <label>Extends</label>
+          <select v-model="editingStyle.extends">
+            <option value="">— None —</option>
+            <option v-for="name in otherStyleNames" :key="name" :value="name">{{ name }}</option>
+          </select>
+          <span class="hint" v-if="editingStyle.extends">Inherits properties from "{{ editingStyle.extends }}"</span>
+        </div>
+
+        <div class="form-group">
           <label>Font Family</label>
           <select v-model="editingStyle.fontFamily">
-            <option value="Arial">Arial</option>
-            <option value="Helvetica">Helvetica</option>
-            <option value="Times">Times</option>
-            <option value="Courier">Courier</option>
-            <option value="Verdana">Verdana</option>
-            <option value="Georgia">Georgia</option>
+            <option v-for="f in availableFontFamilies" :key="f" :value="f">{{ f }}</option>
           </select>
         </div>
         
@@ -214,6 +231,11 @@ const getPreviewStyle = (style: Style) => {
       
       <div class="style-detail" v-else-if="selectedStyle">
         <h3>{{ selectedStyle.name }}</h3>
+        
+        <div class="detail-row" v-if="selectedStyle.extends">
+          <span class="label">Extends:</span>
+          <span class="value">{{ selectedStyle.extends }}</span>
+        </div>
         
         <div class="detail-row">
           <span class="label">Font:</span>
@@ -458,6 +480,13 @@ const getPreviewStyle = (style: Style) => {
 .form-group input[type="color"] {
   height: 40px;
   cursor: pointer;
+}
+
+.hint {
+  display: block;
+  font-size: 11px;
+  color: #999;
+  margin-top: 2px;
 }
 
 .preview-box {

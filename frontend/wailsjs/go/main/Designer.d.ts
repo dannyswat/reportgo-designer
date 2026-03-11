@@ -5,6 +5,10 @@ import {context} from '../models';
 
 export function ExportToXML(arg1:main.TemplateData):Promise<string>;
 
+export function ExportFileDialog(arg1:string):Promise<string>;
+
+export function ExportTemplateFile(arg1:string,arg2:main.TemplateData):Promise<void>;
+
 export function GeneratePreview(arg1:main.TemplateData):Promise<string>;
 
 export function GetAvailableFonts():Promise<Array<string>>;

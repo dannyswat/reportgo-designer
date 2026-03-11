@@ -26,16 +26,26 @@ const emit = defineEmits<{
       </select>
     </div>
     <div class="property-row">
-      <label>Font Size (pt)</label>
-      <input type="number" :value="element.properties.fontSize" @input="emit('update', 'fontSize', Number(($event.target as HTMLInputElement).value))">
-    </div>
-    <div class="property-row">
       <label>Align</label>
-      <select :value="element.properties.align" @change="emit('update', 'align', ($event.target as HTMLSelectElement).value)">
+      <select :value="element.properties.align || 'L'" @change="emit('update', 'align', ($event.target as HTMLSelectElement).value)">
         <option value="L">Left</option>
         <option value="C">Center</option>
         <option value="R">Right</option>
       </select>
+    </div>
+    <div class="property-row checkbox-row">
+      <label class="checkbox-label">
+        <input type="checkbox" :checked="element.properties.wrap || false" @change="emit('update', 'wrap', ($event.target as HTMLInputElement).checked)">
+        Wrap Text
+      </label>
+    </div>
+    <div class="property-row">
+      <label>Condition</label>
+      <input type="text" :value="element.properties.condition || ''" @input="emit('update', 'condition', ($event.target as HTMLInputElement).value)" placeholder="{{.ShowText}}">
+    </div>
+    <div class="property-row">
+      <label>Spacing After (mm)</label>
+      <input type="number" :value="element.properties.spacingAfter || 0" @input="emit('update', 'spacingAfter', Number(($event.target as HTMLInputElement).value))" min="0" step="1">
     </div>
   </div>
 </template>
@@ -68,6 +78,21 @@ const emit = defineEmits<{
 label {
   font-size: 12px;
   color: #666;
+}
+
+.checkbox-row {
+  margin-top: 2px;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.checkbox-label input[type="checkbox"] {
+  width: auto;
 }
 
 input, select, textarea {

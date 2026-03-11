@@ -22,17 +22,27 @@ const emit = defineEmits<{
       <input type="number" :value="element.properties.thickness || 1" @input="emit('update', 'thickness', Number(($event.target as HTMLInputElement).value))" min="0.1" max="10" step="0.1">
     </div>
     <div class="property-row">
-      <label>Style</label>
+      <label>Condition</label>
+      <input type="text" :value="element.properties.condition || ''" @input="emit('update', 'condition', ($event.target as HTMLInputElement).value)" placeholder="{{.ShowLine}}">
+    </div>
+    <div class="property-row">
+      <label>Spacing After (mm)</label>
+      <input type="number" :value="element.properties.spacingAfter || 0" @input="emit('update', 'spacingAfter', Number(($event.target as HTMLInputElement).value))" min="0" step="1">
+    </div>
+    <div class="property-row">
+      <label>Preview Style</label>
       <select :value="element.properties.lineStyle || 'solid'" @change="emit('update', 'lineStyle', ($event.target as HTMLSelectElement).value)">
         <option value="solid">Solid</option>
         <option value="dashed">Dashed</option>
         <option value="dotted">Dotted</option>
       </select>
+      <span class="hint">Preview only. XML export uses solid lines because ReportGo does not support line styles.</span>
     </div>
     <div class="property-row">
-      <label>Opacity</label>
+      <label>Preview Opacity</label>
       <input type="range" :value="element.properties.opacity || 100" @input="emit('update', 'opacity', Number(($event.target as HTMLInputElement).value))" min="0" max="100">
       <span class="value-display">{{ element.properties.opacity || 100 }}%</span>
+      <span class="hint">Preview only. XML export does not include line opacity.</span>
     </div>
   </div>
 </template>
@@ -97,5 +107,11 @@ input[type="range"] {
   font-size: 11px;
   color: #666;
   text-align: right;
+}
+
+.hint {
+  font-size: 11px;
+  color: #888;
+  margin-top: 4px;
 }
 </style>

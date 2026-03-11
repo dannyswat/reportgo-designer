@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import type { ElementType } from '../types'
+
 defineProps<{
-  elementTypes: Array<{type: string, label: string, icon: string}>
+  elementTypes: ElementType[]
 }>()
 
 const emit = defineEmits<{
@@ -50,9 +52,7 @@ const getIcon = (icon: string): string => {
 
 <style scoped>
 .toolbox {
-  width: 180px;
   background: #fff;
-  border-right: 1px solid #ddd;
   padding: 12px;
   overflow-y: auto;
 }

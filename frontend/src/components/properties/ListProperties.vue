@@ -40,6 +40,10 @@ const emit = defineEmits<{
       </select>
     </div>
     <div class="property-row">
+      <label>Condition</label>
+      <input type="text" :value="element.properties.condition || ''" @input="emit('update', 'condition', ($event.target as HTMLInputElement).value)" placeholder="{{.ShowList}}">
+    </div>
+    <div class="property-row">
       <label>Spacing After (mm)</label>
       <input type="number" :value="element.properties.spacingAfter || 0" @input="emit('update', 'spacingAfter', Number(($event.target as HTMLInputElement).value))">
     </div>

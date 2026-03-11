@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import type { TemplateData } from '../types'
+import { fromBackendTemplate, toBackendTemplate } from '../templateAdapters'
 import { 
+  ExportFileDialog,
+  ExportTemplateFile,
   SaveTemplate, 
-  ExportToXML, 
   OpenFileDialog, 
   SaveFileDialog,
   OpenTemplate,
@@ -10,14 +13,19 @@ import {
 } from '../../wailsjs/go/main/Designer'
 
 defineProps<{
-  template: any
+  template: TemplateData | null
 }>()
 
 const emit = defineEmits<{
   new: []
-  open: [template: any]
+  open: [template: TemplateData]
   updateFilename: [filename: string]
   openStyles: []
+  openMetadata: []
+  openPageSettings: []
+  openFonts: []
+  openHeader: []
+  openFooter: []
 }>()
 
 const currentFilename = ref('')
@@ -35,7 +43,7 @@ const handleOpen = async () => {
     if (!filePath) return // User cancelled
     
     const template = await OpenTemplate(filePath)
-    emit('open', template)
+    emit('open', fromBackendTemplate(template))
     currentFilename.value = filePath
     emit('updateFilename', filePath)
   } catch (error) {
@@ -44,18 +52,20 @@ const handleOpen = async () => {
   }
 }
 
-const handleSave = async (props: { template: any }) => {
+const handleSave = async (props: { template: TemplateData | null }) => {
   try {
+    if (!props.template) return
+
     let filePath = await GetCurrentFile()
     
     if (!filePath) {
       // No current file, show Save As dialog
-      const defaultName = props.template?.name?.replace(/[^a-z0-9]/gi, '_') || 'template'
+      const defaultName = props.template?.metadata?.name?.replace(/[^a-z0-9]/gi, '_') || 'template'
       filePath = await SaveFileDialog(defaultName + '.json')
       if (!filePath) return // User cancelled
     }
     
-    await SaveTemplate(filePath, props.template)
+    await SaveTemplate(filePath, toBackendTemplate(props.template))
     currentFilename.value = filePath
     emit('updateFilename', filePath)
     console.log('Template saved successfully')
@@ -65,13 +75,15 @@ const handleSave = async (props: { template: any }) => {
   }
 }
 
-const handleSaveAs = async (props: { template: any }) => {
+const handleSaveAs = async (props: { template: TemplateData | null }) => {
   try {
-    const defaultName = props.template?.name?.replace(/[^a-z0-9]/gi, '_') || 'template'
+    if (!props.template) return
+
+    const defaultName = props.template?.metadata?.name?.replace(/[^a-z0-9]/gi, '_') || 'template'
     const filePath = await SaveFileDialog(defaultName + '.json')
     if (!filePath) return // User cancelled
     
-    await SaveTemplate(filePath, props.template)
+    await SaveTemplate(filePath, toBackendTemplate(props.template))
     currentFilename.value = filePath
     emit('updateFilename', filePath)
     console.log('Template saved successfully')
@@ -81,12 +93,16 @@ const handleSaveAs = async (props: { template: any }) => {
   }
 }
 
-const handleExport = async (props: { template: any }) => {
+const handleExport = async (props: { template: TemplateData | null }) => {
   try {
-    const xml = await ExportToXML(props.template)
-    console.log('Exported XML:', xml)
-    // TODO: Show export dialog or save to file
-    alert('XML exported! Check console for output.')
+    if (!props.template) return
+
+    const defaultName = props.template.metadata?.name?.replace(/[^a-z0-9]/gi, '_') || 'template'
+    const filePath = await ExportFileDialog(defaultName + '.xml')
+    if (!filePath) return
+
+    await ExportTemplateFile(filePath, toBackendTemplate(props.template))
+    alert(`XML exported to ${filePath}`)
   } catch (error) {
     console.error('Failed to export:', error)
     alert('Failed to export: ' + error)
@@ -119,6 +135,28 @@ const handleExport = async (props: { template: any }) => {
         <span class="icon">🎨</span>
         Styles
       </button>
+      <button @click="emit('openFonts')" title="Manage Fonts">
+        <span class="icon">🔤</span>
+        Fonts
+      </button>
+    </div>
+    <div class="toolbar-group">
+      <button @click="emit('openMetadata')" title="Template Metadata">
+        <span class="icon">📋</span>
+        Metadata
+      </button>
+      <button @click="emit('openPageSettings')" title="Page Settings">
+        <span class="icon">📐</span>
+        Page
+      </button>
+      <button @click="emit('openHeader')" title="Edit Header">
+        <span class="icon">⬆️</span>
+        Header
+      </button>
+      <button @click="emit('openFooter')" title="Edit Footer">
+        <span class="icon">⬇️</span>
+        Footer
+      </button>
     </div>
     <div class="toolbar-group">
       <button @click="handleExport({ template })" title="Export to XML">
@@ -131,7 +169,7 @@ const handleExport = async (props: { template: any }) => {
       </button>
     </div>
     <div class="toolbar-title">
-      {{ currentFilename || template?.name || 'ReportGo Designer' }}
+      {{ currentFilename || template?.metadata?.name || 'ReportGo Designer' }}
     </div>
   </div>
 </template>

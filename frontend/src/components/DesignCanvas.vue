@@ -1,21 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import type { Style } from '../types'
-
-interface TemplateElement {
-  id: string
-  type: string
-  x: number
-  y: number
-  width: number
-  height: number
-  properties: Record<string, any>
-}
+import type { KeyValueItem, RGBColor, Style, TableColumn, TemplateData, TemplateElement } from '../types'
 
 const props = defineProps<{
-  template: any
+  template: TemplateData | null
   selectedElement: TemplateElement | null
   styles?: Style[]
+  activeSectionIndex?: number
 }>()
 
 const emit = defineEmits<{
@@ -42,7 +33,7 @@ const basePageHeight = 297 * 2.5 // ~742px
 
 // Margins from template (in mm, convert to display units)
 const margins = computed(() => {
-  const m = props.template?.margins || { top: 15, right: 15, bottom: 15, left: 15 }
+  const m = props.template?.document?.margins || { top: 15, right: 15, bottom: 15, left: 15 }
   const scale = zoom.value / 100
   return {
     top: m.top * 2.5 * scale,
@@ -54,6 +45,13 @@ const margins = computed(() => {
 
 const pageWidth = computed(() => basePageWidth * (zoom.value / 100))
 const pageHeight = computed(() => basePageHeight * (zoom.value / 100))
+
+const marginGuideStyle = computed(() => ({
+  top: `${margins.value.top}px`,
+  right: `${margins.value.right}px`,
+  bottom: `${margins.value.bottom}px`,
+  left: `${margins.value.left}px`
+}))
 
 const snapValue = (value: number): number => {
   if (!snapToGrid.value) return value
@@ -73,7 +71,8 @@ const resetZoom = () => {
 }
 
 const elements = computed(() => {
-  return props.template?.sections?.[0]?.elements || []
+  const idx = props.activeSectionIndex ?? 0
+  return props.template?.sections?.[idx]?.elements || []
 })
 
 const handleCanvasClick = (event: MouseEvent) => {
@@ -96,7 +95,8 @@ const handleContextMenu = (event: MouseEvent, element: TemplateElement) => {
 
 const moveToFirst = () => {
   if (!contextMenu.value.element || !props.template) return
-  const elementList = props.template.sections[0].elements
+  const idx = props.activeSectionIndex ?? 0
+  const elementList = props.template.sections[idx].elements
   const index = elementList.findIndex((e: TemplateElement) => e.id === contextMenu.value.element!.id)
   if (index > 0) {
     const [element] = elementList.splice(index, 1)
@@ -107,7 +107,8 @@ const moveToFirst = () => {
 
 const moveUp = () => {
   if (!contextMenu.value.element || !props.template) return
-  const elementList = props.template.sections[0].elements
+  const idx = props.activeSectionIndex ?? 0
+  const elementList = props.template.sections[idx].elements
   const index = elementList.findIndex((e: TemplateElement) => e.id === contextMenu.value.element!.id)
   if (index > 0) {
     [elementList[index - 1], elementList[index]] = [elementList[index], elementList[index - 1]]
@@ -117,7 +118,8 @@ const moveUp = () => {
 
 const moveDown = () => {
   if (!contextMenu.value.element || !props.template) return
-  const elementList = props.template.sections[0].elements
+  const idx = props.activeSectionIndex ?? 0
+  const elementList = props.template.sections[idx].elements
   const index = elementList.findIndex((e: TemplateElement) => e.id === contextMenu.value.element!.id)
   if (index < elementList.length - 1) {
     [elementList[index], elementList[index + 1]] = [elementList[index + 1], elementList[index]]
@@ -127,7 +129,8 @@ const moveDown = () => {
 
 const moveToLast = () => {
   if (!contextMenu.value.element || !props.template) return
-  const elementList = props.template.sections[0].elements
+  const idx = props.activeSectionIndex ?? 0
+  const elementList = props.template.sections[idx].elements
   const index = elementList.findIndex((e: TemplateElement) => e.id === contextMenu.value.element!.id)
   if (index < elementList.length - 1) {
     const [element] = elementList.splice(index, 1)
@@ -252,8 +255,8 @@ const getElementStyle = (element: TemplateElement) => {
     const currentIndex = elementList.findIndex((e: TemplateElement) => e.id === element.id)
     
     // Start position from margin (in mm)
-    const topMarginMm = props.template?.margins?.top || 15
-    const leftMarginMm = props.template?.margins?.left || 15
+    const topMarginMm = props.template?.document?.margins?.top || 15
+    const leftMarginMm = props.template?.document?.margins?.left || 15
     let autoY = topMarginMm
     let autoX = leftMarginMm
     
@@ -278,8 +281,8 @@ const getElementStyle = (element: TemplateElement) => {
   // Auto-width: use full available width minus margins
   if (element.width === -1) {
     const pageWidthMm = basePageWidth / 2.5
-    const marginLeftMm = (props.template?.margins?.left || 15)
-    const marginRightMm = (props.template?.margins?.right || 15)
+    const marginLeftMm = (props.template?.document?.margins?.left || 15)
+    const marginRightMm = (props.template?.document?.margins?.right || 15)
     width = pageWidthMm - marginLeftMm - marginRightMm
   }
   
@@ -329,23 +332,12 @@ const getElementStyle = (element: TemplateElement) => {
       
     case 'rectangle':
       baseStyle.backgroundColor = element.properties.fillColor || '#ffffff'
-      baseStyle.border = `${1 * scale}px solid ${element.properties.borderColor || '#000000'}`
+      baseStyle.border = `${(element.properties.borderWidth || 1) * scale}px solid ${element.properties.borderColor || '#000000'}`
+      baseStyle.borderRadius = `${(element.properties.radius || 0) * 2.5 * scale}px`
       break
       
     case 'line':
       baseStyle.backgroundColor = element.properties.color || '#000000'
-      baseStyle.opacity = (element.properties.opacity || 100) / 100
-      
-      // Apply line style
-      if (element.properties.lineStyle === 'dashed') {
-        baseStyle.backgroundImage = `linear-gradient(to right, ${element.properties.color || '#000000'} 50%, transparent 50%)`
-        baseStyle.backgroundSize = `${10 * scale}px ${(element.properties.thickness || 1) * scale}px`
-        baseStyle.backgroundColor = 'transparent'
-      } else if (element.properties.lineStyle === 'dotted') {
-        baseStyle.backgroundImage = `linear-gradient(to right, ${element.properties.color || '#000000'} 30%, transparent 30%)`
-        baseStyle.backgroundSize = `${5 * scale}px ${(element.properties.thickness || 1) * scale}px`
-        baseStyle.backgroundColor = 'transparent'
-      }
       break
       
     case 'image':
@@ -365,7 +357,7 @@ const getElementStyle = (element: TemplateElement) => {
 }
 
 // Helper functions for table preview
-const getTableHeaderStyle = (element: TemplateElement, column: any) => {
+const getTableHeaderStyle = (element: TemplateElement, column: TableColumn) => {
   const scale = zoom.value / 100
   const style: Record<string, any> = {
     textAlign: column.align === 'C' ? 'center' : column.align === 'R' ? 'right' : 'left',
@@ -401,14 +393,14 @@ const getTableRowStyle = (element: TemplateElement, rowIndex: number) => {
   
   // Apply alternate row color
   if (element.properties.alternateRowColor && rowIndex % 2 === 0) {
-    const color = element.properties.alternateRowColor
+    const color = element.properties.alternateRowColor as RGBColor
     style.background = `rgb(${color.r}, ${color.g}, ${color.b})`
   }
   
   return style
 }
 
-const getTableCellStyle = (element: TemplateElement, column: any) => {
+const getTableCellStyle = (element: TemplateElement, column: TableColumn) => {
   const scale = zoom.value / 100
   const style: Record<string, any> = {
     textAlign: column.align === 'C' ? 'center' : column.align === 'R' ? 'right' : 'left',
@@ -438,7 +430,7 @@ const getTableCellStyle = (element: TemplateElement, column: any) => {
   return style
 }
 
-const getSampleData = (column: any, rowIndex: number) => {
+const getSampleData = (column: TableColumn, rowIndex: number) => {
   // Generate sample data based on column format
   if (column.format === 'currency') {
     return `$${(100 + rowIndex * 50).toFixed(2)}`
@@ -464,10 +456,42 @@ const getElementContent = (element: TemplateElement): string => {
     case 'list':
       return element.properties.items || 'List Item'
     case 'keyValueList':
-      return element.properties.dataSource || 'Key-Value List'
+      const items = (element.properties.items as KeyValueItem[] | undefined) || []
+      if (items.length > 0) {
+        return `${items[0].key}: ${items[0].value}`
+      }
+      return 'Key-Value List'
+    case 'row':
+      const children = (element.properties.children as any[]) || []
+      return `⬌ Row (${children.length} ${children.length === 1 ? 'child' : 'children'})`
+    case 'rowgrid':
+      const cols = (element.properties.columns as any[]) || []
+      return `⊞ Grid ${element.properties.columnCount || 2} cols (${cols.length} defined)`
+    case 'spacer':
+      return `↕ Spacer (${element.properties.height || 10}mm)`
+    case 'pageBreak':
+      return '- - - Page Break - - -'
     default:
       return element.type
   }
+}
+
+const getKeyValuePreviewItems = (element: TemplateElement): KeyValueItem[] => {
+  return ((element.properties.items as KeyValueItem[] | undefined) || []).slice(0, 3)
+}
+
+const getValueAlign = (element: TemplateElement): 'left' | 'center' | 'right' => {
+  const align = element.properties.valueAlign
+  if (align === 'C') return 'center'
+  if (align === 'R') return 'right'
+  return 'left'
+}
+
+const showLineExportWarning = (element: TemplateElement): boolean => {
+  return element.type === 'line' && (
+    (element.properties.lineStyle && element.properties.lineStyle !== 'solid') ||
+    (element.properties.opacity !== undefined && element.properties.opacity !== 100)
+  )
 }
 
 // Close context menu on click outside
@@ -521,12 +545,7 @@ onUnmounted(() => {
         @dragover="handleDragOver"
       >
         <!-- Page margins indicator -->
-        <div class="margins" :style="{
-          top: '37.5px',
-          left: '37.5px',
-          right: '37.5px',
-          bottom: '37.5px'
-        }"></div>
+        <div class="margins" :style="marginGuideStyle"></div>
         
         <!-- Elements -->
         <div
@@ -558,9 +577,23 @@ onUnmounted(() => {
           </template>
           <template v-else-if="element.type === 'keyValueList'">
             <div class="kvlist-preview" style="width: 100%">
-              <div class="kv-item" :style="{ gap: `${4 * (zoom / 100)}px` }">
-                <span class="key" :style="{ minWidth: `${(element.properties.keyWidth || 40) * (zoom / 100)}px` }">Key:</span>
-                <span class="value">Value</span>
+              <div v-if="getKeyValuePreviewItems(element).length === 0" class="kv-empty">No items</div>
+              <div
+                v-for="(item, index) in getKeyValuePreviewItems(element)"
+                :key="index"
+                class="kv-item"
+                :style="{ gap: `${4 * (zoom / 100)}px` }"
+              >
+                <span class="key" :style="{ minWidth: `${(element.properties.keyWidth || 40) * (zoom / 100)}px` }">{{ item.key }}</span>
+                <span
+                  class="value"
+                  :style="{
+                    textAlign: getValueAlign(element),
+                    minWidth: element.properties.valueWidth ? `${element.properties.valueWidth * (zoom / 100)}px` : '0'
+                  }"
+                >
+                  {{ item.value }}
+                </span>
               </div>
             </div>
           </template>
@@ -597,6 +630,44 @@ onUnmounted(() => {
               {{ getElementContent(element) }}
             </div>
           </template>
+          <template v-else-if="element.type === 'row'">
+            <div class="row-preview">
+              <div class="flow-label">⬌ Row</div>
+              <div class="row-children">
+                <div v-for="(child, ci) in (element.properties.children || [])" :key="ci" class="row-child">
+                  <span v-if="child.type === 'text'">📝 {{ child.content || 'Text' }}</span>
+                  <span v-else-if="child.type === 'image'">🖼️ {{ child.path || 'Image' }}</span>
+                </div>
+                <div v-if="!(element.properties.children || []).length" class="empty-hint">Empty row</div>
+              </div>
+            </div>
+          </template>
+          <template v-else-if="element.type === 'rowgrid'">
+            <div class="rowgrid-preview">
+              <div class="flow-label">⊞ Grid ({{ element.properties.columnCount || 2 }} cols)</div>
+              <div class="grid-cols" :style="{ gridTemplateColumns: `repeat(${element.properties.columnCount || 2}, 1fr)` }">
+                <div v-for="(col, ci) in (element.properties.columns || [])" :key="ci" class="grid-col">
+                  <div class="grid-col-header">Col {{ ci + 1 }}</div>
+                  <div v-for="(el, ei) in col.elements" :key="ei" class="grid-col-elem">
+                    {{ el.type === 'text' ? '📝' : el.type === 'image' ? '🖼️' : '📦' }}
+                  </div>
+                  <div v-if="!col.elements.length" class="empty-hint">—</div>
+                </div>
+              </div>
+            </div>
+          </template>
+          <template v-else-if="element.type === 'spacer'">
+            <div class="spacer-preview">
+              <span class="spacer-label">↕ {{ element.properties.height || 10 }}mm</span>
+            </div>
+          </template>
+          <template v-else-if="element.type === 'pageBreak'">
+            <div class="pagebreak-preview">
+              <div class="pagebreak-line"></div>
+              <span class="pagebreak-label">Page Break</span>
+              <div class="pagebreak-line"></div>
+            </div>
+          </template>
           <template v-else>
             {{ getElementContent(element) }}
           </template>
@@ -604,6 +675,10 @@ onUnmounted(() => {
           <!-- Resize handles -->
           <div v-if="selectedElement?.id === element.id && element.type !== 'line'" class="resize-handles">
             <div class="handle handle-se" @mousedown="handleResizeStart"></div>
+          </div>
+
+          <div v-if="showLineExportWarning(element)" class="export-warning-badge">
+            Exports as solid
           </div>
         </div>
       </div>
@@ -783,7 +858,7 @@ onUnmounted(() => {
 }
 
 .element-line {
-  /* Line styles are applied directly from properties */
+  /* Lines preview exported ReportGo semantics only */
   cursor: ns-resize;
 }
 
@@ -797,6 +872,40 @@ onUnmounted(() => {
 .element-list:not([style*="background"]),
 .element-keyValueList:not([style*="background"]) {
   background: rgba(255, 255, 200, 0.1);
+}
+
+.element-row {
+  border: 1px dashed #9b9;
+  padding: 4px;
+  background: rgba(200, 240, 220, 0.15);
+}
+
+.element-rowgrid {
+  border: 1px dashed #99b;
+  padding: 4px;
+  background: rgba(200, 220, 240, 0.15);
+}
+
+.element-spacer {
+  border: 1px dashed #bbb;
+  background: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 4px,
+    rgba(0,0,0,0.03) 4px,
+    rgba(0,0,0,0.03) 8px
+  );
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.element-pageBreak {
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .resize-handles {
@@ -852,6 +961,7 @@ onUnmounted(() => {
 .kv-item {
   display: flex;
   gap: 8px;
+  margin-bottom: 4px;
 }
 
 .key {
@@ -861,6 +971,12 @@ onUnmounted(() => {
 
 .value {
   flex: 1;
+  min-width: 0;
+}
+
+.kv-empty {
+  color: #888;
+  font-style: italic;
 }
 
 .table-preview {
@@ -917,5 +1033,114 @@ onUnmounted(() => {
 
 .context-menu-item span {
   display: block;
+}
+
+.export-warning-badge {
+  position: absolute;
+  top: -10px;
+  right: -2px;
+  background: #fff4d6;
+  color: #7a5b00;
+  border: 1px solid #e7c96a;
+  border-radius: 999px;
+  padding: 2px 6px;
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.flow-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: #666;
+  margin-bottom: 4px;
+}
+
+.row-preview {
+  width: 100%;
+  padding: 4px;
+}
+
+.row-children {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.row-child {
+  background: rgba(255,255,255,0.7);
+  border: 1px solid #ccc;
+  border-radius: 3px;
+  padding: 2px 6px;
+  font-size: 10px;
+}
+
+.rowgrid-preview {
+  width: 100%;
+  padding: 4px;
+}
+
+.grid-cols {
+  display: grid;
+  gap: 4px;
+}
+
+.grid-col {
+  background: rgba(255,255,255,0.6);
+  border: 1px solid #ccc;
+  border-radius: 3px;
+  padding: 4px;
+  min-height: 20px;
+}
+
+.grid-col-header {
+  font-size: 9px;
+  font-weight: 600;
+  color: #888;
+  margin-bottom: 2px;
+}
+
+.grid-col-elem {
+  font-size: 10px;
+}
+
+.empty-hint {
+  font-size: 10px;
+  color: #aaa;
+  font-style: italic;
+}
+
+.spacer-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.spacer-label {
+  font-size: 10px;
+  color: #999;
+  letter-spacing: 1px;
+}
+
+.pagebreak-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.pagebreak-line {
+  flex: 1;
+  height: 1px;
+  border-top: 2px dashed #c44;
+}
+
+.pagebreak-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: #c44;
+  white-space: nowrap;
 }
 </style>
